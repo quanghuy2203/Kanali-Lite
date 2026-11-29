@@ -183,6 +183,14 @@ fn effect_code(label: &str) -> &'static str {
         "Sóng màu" => "wave",
         "Sao băng" => "comet",
         "Chớp" => "strobe",
+        "Nhấp nháy" => "gpu_wink",
+        "Chớp vùng" => "gpu_flash",
+        "Màu ngẫu nhiên" => "gpu_random",
+        "Trượt sáng" => "gpu_slide",
+        "Dải cầu vồng" => "gpu_rainbow",
+        "Đèn chạy" => "gpu_marquee",
+        "Giọt sáng" => "gpu_drip",
+        "Đường quang phổ" => "gpu_path",
         _ => "static",
     }
 }
@@ -224,6 +232,41 @@ fn lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) 
             if ui.add(button).clicked() { *color = i; }
         }
     });
+}
+
+fn gpu_lighting_controls(
+    ui: &mut egui::Ui,
+    effect: &mut String,
+    color: &mut usize,
+    speed: &mut u8,
+    brightness: &mut u8,
+) {
+    egui::ComboBox::from_id_salt(ui.next_auto_id())
+        .selected_text(effect.as_str())
+        .width(180.0)
+        .show_ui(ui, |ui| {
+            for name in [
+                "Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Nhấp nháy", "Chớp vùng",
+                "Màu ngẫu nhiên", "Trượt sáng", "Dải cầu vồng", "Đèn chạy",
+                "Giọt sáng", "Đường quang phổ",
+            ] {
+                ui.selectable_value(effect, name.into(), name);
+            }
+        });
+    ui.horizontal(|ui| {
+        for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
+            let button = egui::Button::new("")
+                .fill(*shade)
+                .stroke(Stroke::new(
+                    if *color == i { 3.0_f32 } else { 1.0_f32 },
+                    if *color == i { Color32::WHITE } else { BORDER },
+                ))
+                .min_size(vec2(30.0, 28.0));
+            if ui.add(button).clicked() { *color = i; }
+        }
+    });
+    ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng GPU"));
+    ui.add(egui::Slider::new(speed, 1..=100).text("Tốc độ GPU"));
 }
 
 fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
@@ -431,6 +474,8 @@ struct App {
     ram_color: usize,
     gpu_effect: String,
     gpu_color: usize,
+    gpu_speed: u8,
+    gpu_brightness: u8,
     fan_effect: String,
     fan_color: usize,
     fan_speed: u8,
@@ -493,6 +538,8 @@ impl App {
             ram_color: 0,
             gpu_effect: "Tĩnh".into(),
             gpu_color: 0,
+            gpu_speed: 50,
+            gpu_brightness: 100,
             fan_effect: "Tĩnh".into(),
             fan_color: 0,
             fan_speed: 50,
@@ -758,8 +805,10 @@ impl App {
                         ui.label(RichText::new(if l.gpu.is_empty(){"Chưa nhận diện"}else{&l.gpu}).size(17.0).strong());
                         ui.label(RichText::new("Controller ZOTAC · không chạm quạt").small().color(DIM));
                         ui.add_space(8.0);
-                        lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color);
-                        if primary_button(ui, "Áp dụng GPU").clicked() { lighting_command("gpu", &self.gpu_effect, self.gpu_color); }
+                        gpu_lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color, &mut self.gpu_speed, &mut self.gpu_brightness);
+                        if primary_button(ui, "Áp dụng GPU").clicked() {
+                            advanced_lighting_command("gpu", &self.gpu_effect, self.gpu_color, self.gpu_speed, self.gpu_brightness);
+                        }
                     });
                 });
             }

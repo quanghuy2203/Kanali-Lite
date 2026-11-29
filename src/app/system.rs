@@ -245,7 +245,11 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     let speed = fields.get(4).and_then(|v| v.parse::<u8>().ok()).unwrap_or(50).clamp(1, 100);
     let brightness = fields.get(5).and_then(|v| v.parse::<u8>().ok()).unwrap_or(100).min(100);
     let lian_only = matches!(target, "fans" | "strimer" | "lian");
+    let gpu_only = target == "gpu" && matches!(effect,
+        "gpu_wink" | "gpu_flash" | "gpu_random" | "gpu_slide" |
+        "gpu_rainbow" | "gpu_marquee" | "gpu_drip" | "gpu_path");
     let known_effect = matches!(effect, "off" | "static" | "breathing" | "rainbow")
+        || gpu_only
         || (lian_only && matches!(effect, "cycle" | "wave" | "comet" | "strobe"));
     if !known_effect || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Hiệu ứng hoặc màu không hợp lệ".into());
@@ -282,7 +286,13 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
         }
         _ => return Err("Thiết bị ánh sáng không hợp lệ".into()),
     }
-    let label = match effect { "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng", _ => "Tĩnh" };
+    let label = match effect {
+        "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng",
+        "gpu_wink" => "Nhấp nháy", "gpu_flash" => "Chớp vùng",
+        "gpu_random" => "Màu ngẫu nhiên", "gpu_slide" => "Trượt sáng",
+        "gpu_rainbow" => "Dải cầu vồng", "gpu_marquee" => "Đèn chạy",
+        "gpu_drip" => "Giọt sáng", "gpu_path" => "Đường quang phổ", _ => "Tĩnh"
+    };
     Ok(format!("Đã áp dụng {label} cho {} · L-Connect vẫn tắt", match target { "ram" => "RAM", "gpu" => "GPU", _ => "RAM + GPU" }))
 }
 

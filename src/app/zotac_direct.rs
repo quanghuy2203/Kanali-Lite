@@ -172,6 +172,14 @@ pub fn apply(effect: &str, color: &str, speed: u8, brightness: u8) -> Result<(),
         "breathing" => 1,
         // Fade changes the full spectrum smoothly on this one-zone card.
         "rainbow" => 2,
+        "gpu_wink" => 3,
+        "gpu_flash" => 4,
+        "gpu_random" => 6,
+        "gpu_slide" => 7,
+        "gpu_rainbow" => 8,
+        "gpu_marquee" => 9,
+        "gpu_drip" => 10,
+        "gpu_path" => 24,
         _ => return Err(format!("GPU Zotac không hỗ trợ hiệu ứng {effect}")),
     };
     let rgb = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8];
@@ -182,6 +190,11 @@ pub fn apply(effect: &str, color: &str, speed: u8, brightness: u8) -> Result<(),
     let hw_speed = 1 + ((100 - speed.clamp(1, 100)) as u16 * 99 / 99) as u8;
     for active in [0, 1] {
         let mut packet = command(true, mode, active, rgb, hw_speed, brightness.min(100));
+        // Keep the optional external circuit disabled; this Trinity has only
+        // its internal synchronized zone.
+        if matches!(mode, 8..=10) {
+            packet[16] = 1;
+        }
         api.write(gpu, &mut packet)?;
     }
     Ok(())
@@ -209,5 +222,11 @@ mod tests {
     #[test]
     fn nvapi_i2c_v3_layout_is_correct_on_x64() {
         assert_eq!(mem::size_of::<NvI2cInfoV3>(), 64);
+    }
+
+    #[test]
+    #[ignore = "changes the physical Zotac GPU lighting"]
+    fn direct_gpu_wink_effect() {
+        apply("gpu_wink", "00FFFF", 50, 80).expect("direct Zotac effect failed");
     }
 }
