@@ -12,7 +12,6 @@ use windows::Win32::{
 use wmi::{COMLibrary, WMIConnection};
 
 const HIDDEN: u32 = 0x0800_0000;
-const OPENRGB: &str = r"C:\Program Files\Lian-Li\L-Connect 3\OpenRGB\OpenRGB.exe";
 
 pub struct Monitor {
     ticks: Option<(u64, u64)>,
@@ -134,7 +133,7 @@ fn service_running(name: &str) -> bool {
 
 pub fn scan_lighting() -> LightingInfo {
     let mut info = LightingInfo {
-        openrgb_available: std::path::Path::new(OPENRGB).is_file(),
+        openrgb_available: crate::zotac_direct::available(),
         ..Default::default()
     };
     info.lconnect_running =
@@ -177,7 +176,7 @@ pub fn scan_lighting() -> LightingInfo {
     } else if info.openrgb_available {
         "Sẵn sàng điều khiển độc quyền"
     } else {
-        "Không tìm thấy bộ điều khiển OpenRGB"
+        "Không tìm thấy Zotac GPU qua driver NVIDIA"
     }
     .into();
     info
@@ -214,47 +213,16 @@ impl Empty for String {
 
 pub fn take_over_and_off() -> Result<String, String> {
     stop_lconnect()?;
-    let _ = Command::new("taskkill.exe")
-        .args(["/IM", "OpenRGB.exe", "/F"])
-        .creation_flags(HIDDEN)
-        .output();
-    std::thread::sleep(std::time::Duration::from_millis(700));
-
-    // Never issue a global OpenRGB command: L-Connect exposes fan controllers
-    // too. Select only the Zotac controller, then immediately return fan control.
-    let mut child = Command::new(OPENRGB)
-        .args([
-            "--noautoconnect",
-            "--device",
-            "ZOTAC",
-            "--color",
-            "000000",
-            "--brightness",
-            "0",
-        ])
-        .creation_flags(HIDDEN)
-        .spawn()
-        .map_err(|e| format!("Không mở được OpenRGB: {e}"))?;
-    let mut gpu_ok = false;
-    for _ in 0..40 {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            gpu_ok = status.success();
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    let _ = child.kill();
-
-    // Apply the DIMM command while L-Connect/OpenRGB remain stopped.
+    let gpu = gpu_apply("off", "000000", 50, 0);
     let ram = lexar_ram_off();
 
-    match (gpu_ok, ram) {
-        (true, Ok(())) => Ok(
+    match (gpu, ram) {
+        (Ok(()), Ok(())) => Ok(
             "Đã tắt LED Zotac GPU và RAM Lexar; L-Connect vẫn được giữ ở trạng thái tắt".into(),
         ),
-        (true, Err(e)) => Err(format!("GPU đã tắt, RAM Lexar chưa tắt: {e}")),
-        (false, Ok(())) => Err("RAM đã nhận lệnh, nhưng OpenRGB không tìm thấy Zotac GPU".into()),
-        (false, Err(e)) => Err(format!("Không tắt được GPU hoặc RAM: {e}")),
+        (Ok(()), Err(e)) => Err(format!("GPU đã tắt, RAM Lexar chưa tắt: {e}")),
+        (Err(e), Ok(())) => Err(format!("RAM đã nhận lệnh, GPU Zotac: {e}")),
+        (Err(gpu), Err(ram)) => Err(format!("GPU: {gpu}; RAM: {ram}")),
     }
 }
 
@@ -266,41 +234,8 @@ fn stop_lconnect() -> Result<(), String> {
     Ok(())
 }
 
-fn gpu_apply(effect: &str, color: &str) -> Result<(), String> {
-    if !std::path::Path::new(OPENRGB).is_file() { return Err("Không tìm thấy OpenRGB của L-Connect".into()); }
-    let (mode, shade) = match effect {
-        "off" => ("Static", "000000"),
-        "breathing" => ("Breath", color),
-        // Fade is a full-spectrum color transition. Zotac's Rainbow moves
-        // colors between zones and becomes a rapid flash on this one-zone GPU.
-        "rainbow" => ("Fade", color),
-        _ => ("Static", color),
-    };
-    // Keep one OpenRGB SDK server alive. A short-lived client can then update
-    // the GPU without performing a fresh hardware/SMBus scan on every click.
-    if std::net::TcpStream::connect_timeout(
-        &"127.0.0.1:6742".parse().unwrap(),
-        std::time::Duration::from_millis(80),
-    ).is_err() {
-        Command::new(OPENRGB)
-            .args(["--server", "--server-host", "127.0.0.1", "--server-port", "6742", "--noautoconnect"])
-            .creation_flags(HIDDEN)
-            .spawn()
-            .map_err(|e| format!("Không khởi động được OpenRGB bridge: {e}"))?;
-        let started = std::time::Instant::now();
-        while std::net::TcpStream::connect("127.0.0.1:6742").is_err() {
-            if started.elapsed() > std::time::Duration::from_secs(8) {
-                return Err("OpenRGB bridge khởi động quá lâu".into());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(75));
-        }
-    }
-    let status = Command::new(OPENRGB).args([
-        "--client", "127.0.0.1:6742", "--device", "ZOTAC", "--mode", mode,
-        "--color", shade, "--brightness", if effect == "off" { "0" } else { "100" },
-        "--speed", "20",
-    ]).creation_flags(HIDDEN).status().map_err(|e| format!("Không mở được OpenRGB: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("Zotac GPU không hỗ trợ chế độ {mode}")) }
+fn gpu_apply(effect: &str, color: &str, speed: u8, brightness: u8) -> Result<(), String> {
+    crate::zotac_direct::apply(effect, color, speed, brightness)
 }
 
 pub fn apply_lighting(action: &str) -> Result<String, String> {
@@ -322,14 +257,12 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     let dimmed = dim_color(color, brightness)?;
     match target {
         "ram" => ram_apply(effect, &dimmed)?,
-        "gpu" => gpu_apply(effect, &dimmed)?,
+        "gpu" => gpu_apply(effect, color, speed, brightness)?,
         "all" => {
             // Always address both controllers. A delayed Lexar confirmation
-            // must not prevent the independent Zotac/OpenRGB command.
-            // Keep SMBus writers serialized. The persistent OpenRGB server
-            // makes the GPU phase quick without racing Lexar for the bus.
+            // must not prevent the independent direct Zotac command.
             let ram = ram_apply(effect, &dimmed);
-            let gpu = gpu_apply(effect, &dimmed);
+            let gpu = gpu_apply(effect, color, speed, brightness);
             match (ram, gpu) {
                 (Ok(()), Ok(())) => (),
                 (Err(ram), Ok(())) => return Err(format!("GPU đã nhận lệnh; RAM: {ram}")),
@@ -339,7 +272,7 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
         }
         "everything" => {
             let ram = ram_apply(effect, &dimmed);
-            let gpu = gpu_apply(effect, &dimmed);
+            let gpu = gpu_apply(effect, color, speed, brightness);
             let lian = lian_apply("lian", effect, color, speed, brightness);
             let mut errors = Vec::new();
             if let Err(e) = ram { errors.push(format!("RAM: {e}")); }
@@ -695,14 +628,14 @@ mod rgb_tests {
     #[test]
     #[ignore = "changes the physical Zotac GPU lighting"]
     fn zotac_bridge_applies_static() {
-        super::gpu_apply("static", "22D3EE").expect("Zotac effect failed");
+        super::gpu_apply("static", "22D3EE", 50, 100).expect("Zotac effect failed");
     }
 
     #[test]
     #[ignore = "changes both physical lighting controllers"]
     fn synchronized_command_applies_to_ram_and_gpu() {
         super::lexar_ram_apply_confirmed("static", "00FFFF").expect("RAM sync effect failed");
-        super::gpu_apply("static", "00FFFF").expect("GPU sync effect failed");
+        super::gpu_apply("static", "00FFFF", 50, 100).expect("GPU sync effect failed");
     }
 
     #[test]

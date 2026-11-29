@@ -15,6 +15,7 @@ mod mediax;
 mod presets;
 mod system;
 mod ui;
+mod zotac_direct;
 
 use std::{env, process::Command, time::Duration};
 

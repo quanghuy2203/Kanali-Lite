@@ -852,7 +852,7 @@ impl App {
                     title(ui, "Trạng thái điều khiển");
                     info_row(ui,"Bộ phát L-Wireless",if l.lian_wireless{"Đã nhận diện"}else{"Không tìm thấy"});
                     info_row(ui,"L-Connect 3",if l.lconnect_running{"Đang chạy · có thể xung đột"}else{"Đã tắt"});
-                    info_row(ui,"OpenRGB Zotac",if l.openrgb_available{"Sẵn sàng"}else{"Không tìm thấy"});
+                    info_row(ui,"Zotac trực tiếp",if l.openrgb_available{"NVAPI sẵn sàng"}else{"Không tìm thấy"});
                     ui.label(RichText::new(&l.message).color(if !l.lconnect_running { GOOD } else { WARN }));
                     ui.add_space(8.0);
                     if ui.button("Quét lại thiết bị").clicked() { config::send_command("lighting-scan"); }
