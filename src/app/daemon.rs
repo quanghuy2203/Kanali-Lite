@@ -64,6 +64,41 @@ fn effective_repo(cfg: &Config) -> String {
     }
 }
 
+fn remember_ram_lighting(action: &str) {
+    let fields: Vec<&str> = action.split('|').collect();
+    if fields.len() != 4 || !matches!(fields[1], "ram" | "all") {
+        return;
+    }
+    let mut cfg = load_cfg();
+    cfg.ram_lighting = format!("{}|{}", fields[2], fields[3]);
+    let _ = config::save(&config::config_path(), &cfg);
+}
+
+fn restore_ram_lighting(sh: &Arc<Shared>, monitor: &mut crate::system::Monitor) {
+    let saved = load_cfg().ram_lighting;
+    let Some((effect, color)) = saved.split_once('|') else { return; };
+    if !matches!(effect, "off" | "static" | "breathing" | "rainbow")
+        || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return;
+    }
+    // At logon the signed ENE driver can appear slightly after Kanali. Retry
+    // the remembered command instead of accepting the DIMM firmware default.
+    thread::sleep(Duration::from_secs(3));
+    let action = format!("lighting|ram|{effect}|{color}");
+    let mut result = Err("ENE chưa sẵn sàng".to_string());
+    for attempt in 0..3 {
+        result = crate::system::apply_lighting(&action);
+        if result.is_ok() { break; }
+        if attempt < 2 { thread::sleep(Duration::from_secs(2)); }
+    }
+    monitor.refresh_lighting();
+    monitor.lighting.message = result
+        .map(|_| "Đã khôi phục trạng thái RAM sau khi khởi động Windows".into())
+        .unwrap_or_else(|e| format!("Không khôi phục được trạng thái RAM: {e}"));
+    let lighting = monitor.lighting.clone();
+    sh.with(|s| s.lighting = lighting);
+}
+
 // ---------------- kết nối màn hình ----------------
 
 fn worker(sh: Arc<Shared>) {
@@ -244,6 +279,7 @@ fn control(sh: Arc<Shared>) {
     let mut last_pub = Instant::now();
     let mut last_lighting = Instant::now() - Duration::from_secs(30);
     let mut monitor = crate::system::Monitor::new();
+    restore_ram_lighting(&sh, &mut monitor);
     loop {
         // Lighting commands should feel immediate; the old 500 ms poll added
         // visible latency before either hardware bridge even started working.
@@ -283,6 +319,7 @@ fn control(sh: Arc<Shared>) {
             }
             Some(action) if action.starts_with("lighting|") => {
                 let result = crate::system::apply_lighting(action);
+                if result.is_ok() { remember_ram_lighting(action); }
                 monitor.refresh_lighting();
                 monitor.lighting.message =
                     result.unwrap_or_else(|e| format!("Không áp dụng được hiệu ứng: {e}"));

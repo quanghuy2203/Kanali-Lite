@@ -70,6 +70,8 @@ pub struct Config {
     pub level: u64,
     pub autostart: bool,
     pub check_updates: bool,
+    /// Hiệu ứng RAM cuối cùng dạng "effect|RRGGBB"; được áp lại sau khi Windows khởi động.
+    pub ram_lighting: String,
     /// Kho GitHub dạng "owner/repo". Để trống thì dùng giá trị gắn lúc build.
     pub repo: String,
 }
@@ -84,6 +86,7 @@ impl Default for Config {
             level: 67,
             autostart: false,
             check_updates: true,
+            ram_lighting: String::new(),
             repo: String::new(),
         }
     }
