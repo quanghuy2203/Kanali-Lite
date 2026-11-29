@@ -414,6 +414,12 @@ fn strimer_body(effect: &str, color: &str) -> serde_json::Value {
 }
 
 fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
+    // The watcher automatically revives LConnectService after the user closes
+    // L-Connect. Stop it first so the temporary lighting bridge can release
+    // WinUSB deterministically after this command.
+    if service_running("LConnectServiceWatcher") {
+        sc("stop", "LConnectServiceWatcher")?;
+    }
     ensure_lconnect_service()?;
     let result = (|| {
         if matches!(target, "fans" | "lian") { lian_post(27, fan_body(effect, color))?; }
@@ -427,6 +433,7 @@ fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String>
     // Keep L-Connect's UI and watcher closed. The wireless controllers retain
     // their hardware effect after the service releases the USB transmitter.
     let _ = sc("stop", "LConnectService");
+    let _ = sc("stop", "LConnectServiceWatcher");
     result?;
     let label = match effect { "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng", _ => "Tĩnh" };
     Ok(format!("Đã áp dụng {label} cho {} · không thay đổi PWM", match target {

@@ -410,6 +410,13 @@ impl App {
     fn new() -> Self {
         let cfg: Config = config::load_opt(&config::config_path()).unwrap_or_default();
         let state: State = config::load_opt(&config::state_path()).unwrap_or_default();
+        // A UI-only launch (tray action, updater hand-off, or a pinned
+        // shortcut ending in --ui) used to leave RGB buttons writing commands
+        // with nobody consuming them. Starting the daemon is idempotent: its
+        // process lock rejects duplicates when one is already healthy.
+        if config::now_ms().saturating_sub(state.updated_ms) >= 8000 {
+            crate::spawn_self("--background");
+        }
         let (tx, assets_ready) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             crate::presets::cache();
