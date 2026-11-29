@@ -4,7 +4,12 @@
 //! the native SLV3 RF protocol used by the 0416:8040 transmitter; only lighting
 //! packets are emitted, never fan/PWM packets.
 
-use std::{f32::consts::TAU, thread, time::Duration};
+use std::{
+    f32::consts::TAU,
+    sync::atomic::{AtomicU32, Ordering},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use windows::{
     core::{GUID, PCWSTR},
     Win32::{
@@ -162,6 +167,7 @@ impl Tx {
 
 const CHUNK: usize = 220;
 const MAX_COMPRESSED: usize = 12_288;
+static EFFECT_SEQUENCE: AtomicU32 = AtomicU32::new(1);
 
 struct Upload {
     group: Group,
@@ -226,7 +232,7 @@ fn scale(rgb: [u8; 3], level: f32) -> [u8; 3] {
     ]
 }
 
-fn render(effect: &str, leds: u8, color: [u8; 3]) -> Result<(Vec<u8>, u16, u16), String> {
+fn render(effect: &str, leds: u8, color: [u8; 3], speed: u8, brightness: u8) -> Result<(Vec<u8>, u16, u16), String> {
     let (frame_count, interval_ticks) = match effect {
         "static" | "off" => (1usize, 55u16),
         "breathing" => (32, 80),
@@ -237,6 +243,10 @@ fn render(effect: &str, leds: u8, color: [u8; 3]) -> Result<(Vec<u8>, u16, u16),
         "strobe" => (12, 90),
         _ => return Err("Hiệu ứng L-Wireless không hợp lệ".into()),
     };
+    let speed_factor = 1.8 - (speed.clamp(1, 100) as f32 - 1.0) * (1.4 / 99.0);
+    let interval_ticks = ((interval_ticks as f32 * speed_factor).round() as u16).max(12);
+    let brightness = brightness.min(100) as f32 / 100.0;
+    let color = scale(color, brightness);
     let mut raw = Vec::with_capacity(frame_count * leds as usize * 3);
     for frame in 0..frame_count {
         let phase = frame as f32 / frame_count as f32;
@@ -246,8 +256,8 @@ fn render(effect: &str, leds: u8, color: [u8; 3]) -> Result<(Vec<u8>, u16, u16),
                 "static" => color,
                 "off" => [0, 0, 0],
                 "breathing" => scale(color, 0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos())),
-                "rainbow" => hsv(position + phase, 1.0, 1.0),
-                "cycle" => hsv(phase, 1.0, 1.0),
+                "rainbow" => scale(hsv(position + phase, 1.0, 1.0), brightness),
+                "cycle" => scale(hsv(phase, 1.0, 1.0), brightness),
                 "wave" => scale(
                     color,
                     0.06 + 0.94 * (0.5 + 0.5 * ((position * 3.0 - phase) * TAU).cos()),
@@ -292,9 +302,16 @@ fn effect_id(compressed: &[u8], frames: u16, leds: u8, interval: u16) -> [u8; 4]
     id
 }
 
-fn prepare(group: Group, effect: &str, rgb: [u8; 3]) -> Result<Upload, String> {
-    let (compressed, frames, interval_ticks) = render(effect, group.leds, rgb)?;
-    let id = effect_id(&compressed, frames, group.leds, interval_ticks);
+fn next_nonce() -> u32 {
+    let clock = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
+    clock ^ EFFECT_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+}
+
+fn prepare(group: Group, effect: &str, rgb: [u8; 3], speed: u8, brightness: u8, nonce: u32) -> Result<Upload, String> {
+    let (compressed, frames, interval_ticks) = render(effect, group.leds, rgb, speed, brightness)?;
+    let hash = u32::from_be_bytes(effect_id(&compressed, frames, group.leds, interval_ticks));
+    let mut id = (hash ^ nonce).to_be_bytes();
+    id[0] |= 0x80;
     Ok(Upload {
         group,
         compressed,
@@ -361,7 +378,7 @@ fn save_controller_state(tx: &Tx) -> Result<(), String> {
     Ok(())
 }
 
-pub fn apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
+pub fn apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8) -> Result<String, String> {
     if !matches!(
         effect,
         "static" | "off" | "breathing" | "rainbow" | "cycle" | "wave" | "comet" | "strobe"
@@ -390,11 +407,19 @@ pub fn apply(target: &str, effect: &str, color: &str) -> Result<String, String> 
     if groups.is_empty() {
         return Err("Nhóm L-Wireless không hợp lệ".into());
     }
-    let uploads = groups
-        .into_iter()
-        .map(|group| prepare(group, effect, rgb))
+    let uploads = groups.iter().copied()
+        .map(|group| prepare(group, effect, rgb, speed, brightness, next_nonce()))
         .collect::<Result<Vec<_>, _>>()?;
     send_uploads(&tx, &uploads)?;
+    // A receiver can occasionally miss one RF payload without reporting it
+    // over the write-only path. A second complete transaction with new effect
+    // ids is cheap (< 0.2 s in the hardware test) and prevents a group from
+    // remaining frozen on its previous frame.
+    let retry = groups.into_iter()
+        .map(|group| prepare(group, effect, rgb, speed, brightness, next_nonce()))
+        .collect::<Result<Vec<_>, _>>()?;
+    thread::sleep(Duration::from_millis(15));
+    send_uploads(&tx, &retry)?;
     save_controller_state(&tx)?;
     Ok(format!(
         "Đã tải hiệu ứng {effect} trực tiếp vào L-Wireless · các nhóm chạy đồng bộ"
@@ -416,7 +441,7 @@ mod tests {
                 "comet",
                 "strobe",
             ] {
-                let (data, frames, _) = super::render(effect, leds, [0x11, 0x88, 0xee]).unwrap();
+                let (data, frames, _) = super::render(effect, leds, [0x11, 0x88, 0xee], 50, 100).unwrap();
                 assert!(
                     !data.is_empty() && data.len() <= super::MAX_COMPRESSED,
                     "{effect}/{leds}: {}",
@@ -430,12 +455,12 @@ mod tests {
     #[test]
     #[ignore = "changes physical L-Wireless lighting"]
     fn direct_static_red_all_groups() {
-        super::apply("lian", "static", "FF0000").expect("direct L-Wireless failed");
+        super::apply("lian", "static", "FF0000", 50, 100).expect("direct L-Wireless failed");
     }
 
     #[test]
     #[ignore = "changes physical L-Wireless lighting"]
     fn direct_rainbow_all_groups() {
-        super::apply("lian", "rainbow", "00FFFF").expect("direct rainbow failed");
+        super::apply("lian", "rainbow", "00FFFF", 50, 100).expect("direct rainbow failed");
     }
 }

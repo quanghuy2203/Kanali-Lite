@@ -187,7 +187,7 @@ fn effect_code(label: &str) -> &'static str {
     }
 }
 
-fn lian_lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
+fn lian_lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize, speed: &mut u8, brightness: &mut u8) {
     egui::ComboBox::from_id_salt(ui.next_auto_id())
         .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
             for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Chuyển màu", "Sóng màu", "Sao băng", "Chớp"] {
@@ -202,6 +202,8 @@ fn lian_lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut us
             if ui.add(button).clicked() { *color = i; }
         }
     });
+    ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng"));
+    ui.add(egui::Slider::new(speed, 1..=100).text("Tốc độ"));
 }
 
 fn lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
@@ -227,7 +229,7 @@ fn lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) 
 fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
     egui::ComboBox::from_id_salt(ui.next_auto_id())
         .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
-            for name in ["Tắt", "Tĩnh"] { ui.selectable_value(effect, name.into(), name); }
+            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng"] { ui.selectable_value(effect, name.into(), name); }
         });
     ui.horizontal(|ui| {
         for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
@@ -242,6 +244,11 @@ fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usi
 fn lighting_command(target: &str, effect: &str, color: usize) {
     let hex = RGB_PRESETS[color.min(RGB_PRESETS.len() - 1)].0;
     config::send_command(&format!("lighting|{target}|{}|{hex}", effect_code(effect)));
+}
+
+fn advanced_lighting_command(target: &str, effect: &str, color: usize, speed: u8, brightness: u8) {
+    let hex = RGB_PRESETS[color.min(RGB_PRESETS.len() - 1)].0;
+    config::send_command(&format!("lighting|{target}|{}|{hex}|{speed}|{brightness}", effect_code(effect)));
 }
 
 fn info_row(ui: &mut egui::Ui, key: &str, value: &str) {
@@ -426,12 +433,20 @@ struct App {
     gpu_color: usize,
     fan_effect: String,
     fan_color: usize,
+    fan_speed: u8,
+    fan_brightness: u8,
     strimer_effect: String,
     strimer_color: usize,
+    strimer_speed: u8,
+    strimer_brightness: u8,
     lian_effect: String,
     lian_color: usize,
+    lian_speed: u8,
+    lian_brightness: u8,
     sync_effect: String,
     sync_color: usize,
+    sync_speed: u8,
+    sync_brightness: u8,
     logo: Option<egui::TextureHandle>,
     scroll_top: bool,
 }
@@ -480,12 +495,20 @@ impl App {
             gpu_color: 0,
             fan_effect: "Tĩnh".into(),
             fan_color: 0,
+            fan_speed: 50,
+            fan_brightness: 100,
             strimer_effect: "Tĩnh".into(),
             strimer_color: 0,
+            strimer_speed: 50,
+            strimer_brightness: 100,
             lian_effect: "Tĩnh".into(),
             lian_color: 0,
+            lian_speed: 50,
+            lian_brightness: 100,
             sync_effect: "Tĩnh".into(),
             sync_color: 0,
+            sync_speed: 50,
+            sync_brightness: 100,
             logo: None,
             scroll_top: true,
         }
@@ -768,8 +791,8 @@ impl App {
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho toàn bộ quạt");
-                    lian_lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
-                    if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() { lighting_command("fans", &self.fan_effect, self.fan_color); }
+                    lian_lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color, &mut self.fan_speed, &mut self.fan_brightness);
+                    if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() { advanced_lighting_command("fans", &self.fan_effect, self.fan_color, self.fan_speed, self.fan_brightness); }
                 });
             }
             LightingSection::Strimer => {
@@ -795,8 +818,8 @@ impl App {
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho hai Strimer");
-                    lian_lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
-                    if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() { lighting_command("strimer", &self.strimer_effect, self.strimer_color); }
+                    lian_lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color, &mut self.strimer_speed, &mut self.strimer_brightness);
+                    if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() { advanced_lighting_command("strimer", &self.strimer_effect, self.strimer_color, self.strimer_speed, self.strimer_brightness); }
                 });
             }
             LightingSection::Sync => {
@@ -804,8 +827,8 @@ impl App {
                     card(&mut cols[0], |ui| {
                         title(ui, "Đồng bộ Lian Li");
                         ui.label(RichText::new("Quạt TL + hai Strimer").color(DIM));
-                        lian_lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
-                        if primary_button(ui, "Đồng bộ Lian Li").clicked() { lighting_command("lian", &self.lian_effect, self.lian_color); }
+                        lian_lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color, &mut self.lian_speed, &mut self.lian_brightness);
+                        if primary_button(ui, "Đồng bộ Lian Li").clicked() { advanced_lighting_command("lian", &self.lian_effect, self.lian_color, self.lian_speed, self.lian_brightness); }
                     });
                     card(&mut cols[1], |ui| {
                         title(ui, "Đồng bộ máy tính");
@@ -813,6 +836,17 @@ impl App {
                         synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
                         if primary_button(ui, "Đồng bộ RAM + GPU").clicked() { lighting_command("all", &self.sync_effect, self.sync_color); }
                     });
+                });
+                card(ui, |ui| {
+                    title(ui, "Đồng bộ toàn bộ hệ thống");
+                    ui.label(RichText::new("RAM + GPU + 3 cụm quạt + 2 Strimer").color(DIM));
+                    synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
+                    ui.add(egui::Slider::new(&mut self.sync_brightness, 0..=100).text("Độ sáng chung"));
+                    ui.add(egui::Slider::new(&mut self.sync_speed, 1..=100).text("Tốc độ chung"));
+                    if primary_button(ui, "Áp dụng cho tất cả thiết bị").clicked() {
+                        advanced_lighting_command("everything", &self.sync_effect, self.sync_color, self.sync_speed, self.sync_brightness);
+                    }
+                    ui.label(RichText::new("Tốc độ áp dụng chính xác cho L-Wireless; RAM và GPU sử dụng tốc độ gần nhất mà firmware hỗ trợ.").small().color(DIM));
                 });
                 card(ui, |ui| {
                     title(ui, "Trạng thái điều khiển");

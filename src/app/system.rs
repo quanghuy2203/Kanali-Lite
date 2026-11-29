@@ -305,28 +305,31 @@ fn gpu_apply(effect: &str, color: &str) -> Result<(), String> {
 
 pub fn apply_lighting(action: &str) -> Result<String, String> {
     let fields: Vec<&str> = action.split('|').collect();
-    if fields.len() != 4 || fields[0] != "lighting" { return Err("Lệnh ánh sáng không hợp lệ".into()); }
+    if !matches!(fields.len(), 4 | 6) || fields[0] != "lighting" { return Err("Lệnh ánh sáng không hợp lệ".into()); }
     let (target, effect, color) = (fields[1], fields[2], fields[3]);
-    let lian_target = matches!(target, "fans" | "strimer" | "lian");
+    let speed = fields.get(4).and_then(|v| v.parse::<u8>().ok()).unwrap_or(50).clamp(1, 100);
+    let brightness = fields.get(5).and_then(|v| v.parse::<u8>().ok()).unwrap_or(100).min(100);
+    let lian_only = matches!(target, "fans" | "strimer" | "lian");
     let known_effect = matches!(effect, "off" | "static" | "breathing" | "rainbow")
-        || (lian_target && matches!(effect, "cycle" | "wave" | "comet" | "strobe"));
+        || (lian_only && matches!(effect, "cycle" | "wave" | "comet" | "strobe"));
     if !known_effect || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Hiệu ứng hoặc màu không hợp lệ".into());
     }
-    if lian_target {
-        return lian_apply(target, effect, color);
+    if matches!(target, "fans" | "strimer" | "lian") {
+        return lian_apply(target, effect, color, speed, brightness);
     }
     stop_lconnect()?;
+    let dimmed = dim_color(color, brightness)?;
     match target {
-        "ram" => ram_apply(effect, color)?,
-        "gpu" => gpu_apply(effect, color)?,
+        "ram" => ram_apply(effect, &dimmed)?,
+        "gpu" => gpu_apply(effect, &dimmed)?,
         "all" => {
             // Always address both controllers. A delayed Lexar confirmation
             // must not prevent the independent Zotac/OpenRGB command.
             // Keep SMBus writers serialized. The persistent OpenRGB server
             // makes the GPU phase quick without racing Lexar for the bus.
-            let ram = ram_apply(effect, color);
-            let gpu = gpu_apply(effect, color);
+            let ram = ram_apply(effect, &dimmed);
+            let gpu = gpu_apply(effect, &dimmed);
             match (ram, gpu) {
                 (Ok(()), Ok(())) => (),
                 (Err(ram), Ok(())) => return Err(format!("GPU đã nhận lệnh; RAM: {ram}")),
@@ -334,18 +337,35 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
                 (Err(ram), Err(gpu)) => return Err(format!("RAM: {ram}; GPU: {gpu}")),
             }
         }
+        "everything" => {
+            let ram = ram_apply(effect, &dimmed);
+            let gpu = gpu_apply(effect, &dimmed);
+            let lian = lian_apply("lian", effect, color, speed, brightness);
+            let mut errors = Vec::new();
+            if let Err(e) = ram { errors.push(format!("RAM: {e}")); }
+            if let Err(e) = gpu { errors.push(format!("GPU: {e}")); }
+            if let Err(e) = lian { errors.push(format!("L-Wireless: {e}")); }
+            if !errors.is_empty() { return Err(errors.join("; ")); }
+        }
         _ => return Err("Thiết bị ánh sáng không hợp lệ".into()),
     }
     let label = match effect { "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng", _ => "Tĩnh" };
     Ok(format!("Đã áp dụng {label} cho {} · L-Connect vẫn tắt", match target { "ram" => "RAM", "gpu" => "GPU", _ => "RAM + GPU" }))
 }
 
-fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
+fn dim_color(color: &str, brightness: u8) -> Result<String, String> {
+    let value = u32::from_str_radix(color, 16).map_err(|_| "Màu RGB không hợp lệ")?;
+    let level = brightness.min(100) as u32;
+    let channel = |shift| (((value >> shift) & 0xff_u32) * level / 100_u32) as u8;
+    Ok(format!("{:02X}{:02X}{:02X}", channel(16), channel(8), channel(0)))
+}
+
+fn lian_apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8) -> Result<String, String> {
     // L-Connect owns the WinUSB handle while its service is running. Release
     // both services, then write the native SLV3 RF frames ourselves.
     let _ = sc("stop", "LConnectServiceWatcher");
     let _ = sc("stop", "LConnectService");
-    crate::lian_direct::apply(target, effect, color)
+    crate::lian_direct::apply(target, effect, color, speed, brightness)
 }
 
 fn lexar_ram_off() -> Result<(), String> {
