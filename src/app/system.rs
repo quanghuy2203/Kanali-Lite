@@ -357,18 +357,36 @@ fn ensure_lconnect_service() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(120));
     }
-    // The HTTP listener appears before RF discovery has completed.
-    if started.elapsed() < Duration::from_millis(1300) {
-        std::thread::sleep(Duration::from_millis(1300) - started.elapsed());
+    // The HTTP listener appears well before RF discovery has completed. Do
+    // not treat an open TCP port as hardware readiness: wait until all five
+    // bound wireless groups (3 fan groups + 2 Strimers) are visible.
+    let discovery_started = Instant::now();
+    loop {
+        let ready = ureq::post("http://127.0.0.1:11021/?action=LWireless&type=1")
+            .timeout(Duration::from_secs(2))
+            .call()
+            .ok()
+            .and_then(|r| r.into_string().ok())
+            .is_some_and(|body| body.matches("MacStr").count() >= 5);
+        if ready { break; }
+        if discovery_started.elapsed() > Duration::from_secs(12) {
+            return Err("Bộ phát L-Wireless chưa tìm đủ 3 nhóm quạt và 2 Strimer".into());
+        }
+        std::thread::sleep(Duration::from_millis(250));
     }
     Ok(())
 }
 
 fn lian_post(request_type: u8, body: serde_json::Value) -> Result<(), String> {
     let url = format!("http://127.0.0.1:11021/?action=LWireless&type={request_type}");
-    ureq::post(&url).timeout(Duration::from_secs(5)).send_json(body)
-        .map(|_| ())
-        .map_err(|e| format!("L-Wireless không nhận lệnh: {e}"))
+    let response = ureq::post(&url).timeout(Duration::from_secs(5)).send_json(body)
+        .map_err(|e| format!("L-Wireless không nhận lệnh: {e}"))?;
+    let answer = response.into_string().unwrap_or_default();
+    if answer.trim().eq_ignore_ascii_case("false") {
+        Err("Controller L-Wireless đã từ chối lệnh ánh sáng".into())
+    } else {
+        Ok(())
+    }
 }
 
 fn fan_body(effect: &str, color: &str) -> serde_json::Value {
@@ -402,6 +420,10 @@ fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String>
         if matches!(target, "strimer" | "lian") { lian_post(28, strimer_body(effect, color))?; }
         Ok::<_, String>(())
     })();
+    // RF writes finish after the HTTP handler schedules the hardware packet.
+    // Releasing WinUSB immediately was the reason v0.2.55's color test was a
+    // no-op even though its HTTP request returned 200.
+    if result.is_ok() { std::thread::sleep(Duration::from_millis(900)); }
     // Keep L-Connect's UI and watcher closed. The wireless controllers retain
     // their hardware effect after the service releases the USB transmitter.
     let _ = sc("stop", "LConnectService");
