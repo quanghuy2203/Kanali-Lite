@@ -338,6 +338,14 @@ enum Page {
     Settings,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LightingSection {
+    Computer,
+    Fans,
+    Strimer,
+    Sync,
+}
+
 impl Page {
     fn title(self) -> &'static str {
         match self {
@@ -370,6 +378,7 @@ impl Drop for Clip {
 
 struct App {
     page: Page,
+    lighting_section: LightingSection,
     display_tab: bool,
     media_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     media_note: String,
@@ -437,6 +446,7 @@ impl App {
             media_job: None,
             media_note: String::new(),
             page: Page::Lighting,
+            lighting_section: LightingSection::Fans,
             display_tab: false,
             cfg,
             state,
@@ -664,73 +674,136 @@ impl App {
         egui::Frame::none().fill(Color32::from_rgb(20,27,35)).stroke(Stroke::new(1.0_f32,ACCENT.gamma_multiply(0.45))).rounding(18.0).inner_margin(Margin::same(22.0)).show(ui,|ui|{
             ui.label(RichText::new("KANALI LIGHTING").small().strong().color(ACCENT));
             ui.label(RichText::new("Ánh sáng theo cách của bạn").size(28.0).strong());
-            ui.label(RichText::new("Điều khiển riêng RAM, GPU, quạt TL V2 và Strimer; chỉ tác động ánh sáng.").color(DIM));
+            ui.label(RichText::new("Mỗi loại thiết bị có không gian điều khiển riêng; chỉ tác động ánh sáng.").color(DIM));
             ui.add_space(12.0);
             pill(ui,if !l.lconnect_running{GOOD}else{WARN},if !l.lconnect_running{"Kanali đang giữ quyền độc lập"}else{"Cần tắt L-Connect để tránh xung đột"});
         });
+        ui.add_space(10.0);
+        egui::Frame::none().fill(Color32::from_rgb(18,22,29)).stroke(Stroke::new(1.0_f32,BORDER)).rounding(12.0).inner_margin(Margin::same(6.0)).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (section, label) in [
+                    (LightingSection::Computer, "RAM & GPU"),
+                    (LightingSection::Fans, "Quạt L-Wireless"),
+                    (LightingSection::Strimer, "Strimer"),
+                    (LightingSection::Sync, "Đồng bộ & trạng thái"),
+                ] {
+                    let selected = self.lighting_section == section;
+                    let button = egui::Button::new(RichText::new(label).strong().color(if selected { Color32::BLACK } else { DIM }))
+                        .fill(if selected { ACCENT } else { Color32::TRANSPARENT })
+                        .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { Color32::TRANSPARENT }))
+                        .rounding(8.0);
+                    if ui.add(button).clicked() { self.lighting_section = section; }
+                }
+            });
+        });
         ui.add_space(8.0);
-        card(ui, |ui| {
-            title(ui, "RAM Lexar RGB");
-            ui.label(RichText::new(if l.ram.is_empty(){"Chưa nhận diện"}else{&l.ram}).size(17.0).strong());
-            ui.label(RichText::new("Hai DIMM · ENE bridge chính hãng").small().color(DIM));
-            lighting_controls(ui, &mut self.ram_effect, &mut self.ram_color);
-            if primary_button(ui, "Áp dụng cho RAM").clicked() {
-                lighting_command("ram", &self.ram_effect, self.ram_color);
+
+        match self.lighting_section {
+            LightingSection::Computer => {
+                ui.columns(2, |cols| {
+                    card(&mut cols[0], |ui| {
+                        title(ui, "RAM Lexar RGB");
+                        ui.label(RichText::new(if l.ram.is_empty(){"Chưa nhận diện"}else{&l.ram}).size(17.0).strong());
+                        ui.label(RichText::new("2 DIMM · ENE controller").small().color(DIM));
+                        ui.add_space(8.0);
+                        lighting_controls(ui, &mut self.ram_effect, &mut self.ram_color);
+                        if primary_button(ui, "Áp dụng RAM").clicked() { lighting_command("ram", &self.ram_effect, self.ram_color); }
+                    });
+                    card(&mut cols[1], |ui| {
+                        title(ui, "Zotac GPU RGB");
+                        ui.label(RichText::new(if l.gpu.is_empty(){"Chưa nhận diện"}else{&l.gpu}).size(17.0).strong());
+                        ui.label(RichText::new("Controller ZOTAC · không chạm quạt").small().color(DIM));
+                        ui.add_space(8.0);
+                        lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color);
+                        if primary_button(ui, "Áp dụng GPU").clicked() { lighting_command("gpu", &self.gpu_effect, self.gpu_color); }
+                    });
+                });
             }
-        });
-        card(ui, |ui| {
-            title(ui, "Zotac GPU RGB");
-            ui.label(RichText::new(if l.gpu.is_empty(){"Chưa nhận diện"}else{&l.gpu}).size(17.0).strong());
-            ui.label(RichText::new("Chỉ nhắm controller ZOTAC · không chạm quạt").small().color(DIM));
-            lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color);
-            if primary_button(ui, "Áp dụng cho GPU").clicked() {
-                lighting_command("gpu", &self.gpu_effect, self.gpu_color);
+            LightingSection::Fans => {
+                card(ui, |ui| {
+                    title(ui, "Lian Li UNI FAN TL Wireless");
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("3 cụm · 8 quạt").size(20.0).strong());
+                        pill(ui, if l.lian_wireless { GOOD } else { BAD }, if l.lian_wireless { "Đã nhận bộ phát" } else { "Chưa nhận bộ phát" });
+                    });
+                    ui.label(RichText::new("Điều khiển LED độc lập; Kanali không gửi PWM hoặc thay đổi tốc độ quay.").color(DIM));
+                });
+                card(ui, |ui| {
+                    title(ui, "Thiết bị đã ghép nối");
+                    for (name, count, mac) in [
+                        ("TL W_LCDG3", "2 quạt · LCD", "DE:6B:7F:72:AB:3C"),
+                        ("TL W_LCDG4", "3 quạt · LCD", "B3:7D:21:72:AB:3C"),
+                        ("TL W_G5", "3 quạt", "03:23:34:72:AB:3C"),
+                    ] {
+                        ui.horizontal(|ui| {
+                            let (dot, _) = ui.allocate_exact_size(vec2(9.0,9.0), egui::Sense::hover());
+                            ui.painter().circle_filled(dot.center(), 4.5, if l.lian_wireless { GOOD } else { DIM });
+                            ui.label(RichText::new(name).strong());
+                            ui.label(RichText::new(count).color(DIM));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(mac).small().color(DIM)); });
+                        });
+                        ui.separator();
+                    }
+                });
+                card(ui, |ui| {
+                    title(ui, "Hiệu ứng cho toàn bộ quạt");
+                    lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
+                    if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() { lighting_command("fans", &self.fan_effect, self.fan_color); }
+                });
             }
-        });
-        card(ui, |ui| {
-            title(ui, "Lian Li UNI FAN TL V2");
-            ui.label(RichText::new(if l.lian_wireless {"3 nhóm · 8 quạt đã nhận diện"} else {"Chưa nhận bộ phát L-Wireless"}).size(17.0).strong());
-            ui.label(RichText::new("LED riêng biệt · không gửi lệnh PWM hoặc tốc độ quạt").small().color(DIM));
-            lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
-            if primary_button(ui, "Áp dụng cho quạt").clicked() {
-                lighting_command("fans", &self.fan_effect, self.fan_color);
+            LightingSection::Strimer => {
+                card(ui, |ui| {
+                    title(ui, "Lian Li Strimer Wireless");
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("2 dây nguồn RGB").size(20.0).strong());
+                        pill(ui, if l.lian_wireless { GOOD } else { BAD }, if l.lian_wireless { "Đã ghép nối" } else { "Ngoại tuyến" });
+                    });
+                    ui.label(RichText::new("Strimer GPU và Strimer mainboard được hiển thị riêng với quạt.").color(DIM));
+                });
+                ui.columns(2, |cols| {
+                    for (col, (name, leds, mac)) in cols.iter_mut().zip([
+                        ("StrimerW_1", "132 LED", "20:5C:22:72:AB:3C"),
+                        ("StrimerW_2", "116 LED", "12:70:C2:88:19:70"),
+                    ]) {
+                        card(col, |ui| {
+                            title(ui, name);
+                            ui.label(RichText::new(leds).size(18.0).strong());
+                            ui.label(RichText::new(mac).small().color(DIM));
+                        });
+                    }
+                });
+                card(ui, |ui| {
+                    title(ui, "Hiệu ứng cho hai Strimer");
+                    lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
+                    if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() { lighting_command("strimer", &self.strimer_effect, self.strimer_color); }
+                });
             }
-        });
-        card(ui, |ui| {
-            title(ui, "Lian Li Strimer Wireless");
-            ui.label(RichText::new(if l.lian_wireless {"2 Strimer đã nhận diện"} else {"Chưa nhận bộ phát L-Wireless"}).size(17.0).strong());
-            ui.label(RichText::new("Điều khiển hai dây nguồn RGB cùng một hiệu ứng").small().color(DIM));
-            lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
-            if primary_button(ui, "Áp dụng cho Strimer").clicked() {
-                lighting_command("strimer", &self.strimer_effect, self.strimer_color);
+            LightingSection::Sync => {
+                ui.columns(2, |cols| {
+                    card(&mut cols[0], |ui| {
+                        title(ui, "Đồng bộ Lian Li");
+                        ui.label(RichText::new("Quạt TL + hai Strimer").color(DIM));
+                        lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
+                        if primary_button(ui, "Đồng bộ Lian Li").clicked() { lighting_command("lian", &self.lian_effect, self.lian_color); }
+                    });
+                    card(&mut cols[1], |ui| {
+                        title(ui, "Đồng bộ máy tính");
+                        ui.label(RichText::new("RAM Lexar + Zotac GPU").color(DIM));
+                        synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
+                        if primary_button(ui, "Đồng bộ RAM + GPU").clicked() { lighting_command("all", &self.sync_effect, self.sync_color); }
+                    });
+                });
+                card(ui, |ui| {
+                    title(ui, "Trạng thái điều khiển");
+                    info_row(ui,"Bộ phát L-Wireless",if l.lian_wireless{"Đã nhận diện"}else{"Không tìm thấy"});
+                    info_row(ui,"L-Connect 3",if l.lconnect_running{"Đang chạy · có thể xung đột"}else{"Đã tắt"});
+                    info_row(ui,"OpenRGB Zotac",if l.openrgb_available{"Sẵn sàng"}else{"Không tìm thấy"});
+                    ui.label(RichText::new(&l.message).color(if !l.lconnect_running { GOOD } else { WARN }));
+                    ui.add_space(8.0);
+                    if ui.button("Quét lại thiết bị").clicked() { config::send_command("lighting-scan"); }
+                });
             }
-        });
-        card(ui, |ui| {
-            title(ui, "Đồng bộ Lian Li");
-            ui.label(RichText::new("Cùng hiệu ứng, màu và tốc độ cho quạt TL V2 + 2 Strimer").color(DIM));
-            lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
-            if primary_button(ui, "Đồng bộ quạt + Strimer").clicked() {
-                lighting_command("lian", &self.lian_effect, self.lian_color);
-            }
-        });
-        card(ui, |ui| {
-            title(ui, "Đồng bộ chung");
-            ui.label(RichText::new("Đồng bộ chính xác trạng thái và màu cho RAM + GPU").color(DIM));
-            synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
-            if primary_button(ui, "Đồng bộ RAM + GPU").clicked() {
-                lighting_command("all", &self.sync_effect, self.sync_color);
-            }
-            ui.label(RichText::new("Hiệu ứng động chạy trên hai chip phần cứng độc lập nên chỉ có ở phần điều khiển riêng.").small().color(DIM));
-        });
-        card(ui, |ui| {
-            title(ui, "Trạng thái điều khiển");
-            info_row(ui,"L-Connect 3",if l.lconnect_running{"Đang chạy · Kanali sẽ dừng khi áp dụng"}else{"Đã tắt · không xung đột"});
-            info_row(ui,"OpenRGB Zotac",if l.openrgb_available{"Sẵn sàng"}else{"Không tìm thấy"});
-            ui.label(RichText::new(&l.message).color(if !l.lconnect_running { GOOD } else { WARN }));
-            ui.add_space(8.0);
-            if ui.button("Quét lại thiết bị").clicked() { config::send_command("lighting-scan"); }
-            ui.label(RichText::new("Kanali không tự khởi động lại L-Connect. Mỗi thiết bị được điều khiển bằng backend riêng.").small().color(DIM));
-        });
+        }
     }
 
     fn status_card(&mut self, ui: &mut egui::Ui) {
