@@ -88,7 +88,7 @@ impl Drop for Tx {
     }
 }
 
-fn interface_path() -> Result<String, String> {
+fn interface_path(vid_pid: &str) -> Result<String, String> {
     unsafe {
         let mut len = 0u32;
         let r = CM_Get_Device_Interface_List_SizeW(
@@ -113,13 +113,13 @@ fn interface_path() -> Result<String, String> {
         buf.split(|&c| c == 0)
             .filter(|s| !s.is_empty())
             .map(String::from_utf16_lossy)
-            .find(|p| p.to_ascii_lowercase().contains(TX_VID_PID))
-            .ok_or_else(|| "Không tìm thấy bộ phát SLV3TX_V1.6".into())
+            .find(|p| p.to_ascii_lowercase().contains(vid_pid))
+            .ok_or_else(|| format!("Không tìm thấy thiết bị L-Wireless {vid_pid}"))
     }
 }
 
-fn open_tx() -> Result<Tx, String> {
-    let path: Vec<u16> = interface_path()?.encode_utf16().chain(Some(0)).collect();
+fn open_usb(vid_pid: &str) -> Result<Tx, String> {
+    let path: Vec<u16> = interface_path(vid_pid)?.encode_utf16().chain(Some(0)).collect();
     unsafe {
         let file = CreateFileW(
             PCWSTR(path.as_ptr()),
@@ -139,6 +139,9 @@ fn open_tx() -> Result<Tx, String> {
         Ok(Tx { file, usb })
     }
 }
+
+fn open_tx() -> Result<Tx, String> { open_usb(TX_VID_PID) }
+
 
 impl Tx {
     fn write(&self, packet: &[u8; 64]) -> Result<(), String> {
@@ -340,6 +343,7 @@ fn send_uploads(tx: &Tx, uploads: &[Upload]) -> Result<(), String> {
         for upload in uploads {
             if index < upload.packet_count() {
                 tx.rf(upload.group.rx, &upload.packet(index))?;
+                thread::sleep(Duration::from_millis(3));
             }
         }
     }
@@ -407,19 +411,19 @@ pub fn apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8)
     if groups.is_empty() {
         return Err("Nhóm L-Wireless không hợp lệ".into());
     }
+    let nonce = next_nonce();
     let uploads = groups.iter().copied()
-        .map(|group| prepare(group, effect, rgb, speed, brightness, next_nonce()))
+        .map(|group| prepare(group, effect, rgb, speed, brightness, nonce))
         .collect::<Result<Vec<_>, _>>()?;
     send_uploads(&tx, &uploads)?;
-    // A receiver can occasionally miss one RF payload without reporting it
-    // over the write-only path. A second complete transaction with new effect
-    // ids is cheap (< 0.2 s in the hardware test) and prevents a group from
-    // remaining frozen on its previous frame.
-    let retry = groups.into_iter()
-        .map(|group| prepare(group, effect, rgb, speed, brightness, next_nonce()))
-        .collect::<Result<Vec<_>, _>>()?;
-    thread::sleep(Duration::from_millis(15));
-    send_uploads(&tx, &retry)?;
+    // Receiver firmware may still be committing the previous cycle. Re-send
+    // the exact same id after it has settled: groups that already applied it
+    // ignore the duplicate, while a group that missed a radio chunk completes
+    // without requiring another button press.
+    for delay in [320u64, 620] {
+        thread::sleep(Duration::from_millis(delay));
+        send_uploads(&tx, &uploads)?;
+    }
     save_controller_state(&tx)?;
     Ok(format!(
         "Đã tải hiệu ứng {effect} trực tiếp vào L-Wireless · các nhóm chạy đồng bộ"
@@ -462,5 +466,13 @@ mod tests {
     #[ignore = "changes physical L-Wireless lighting"]
     fn direct_rainbow_all_groups() {
         super::apply("lian", "rainbow", "00FFFF", 50, 100).expect("direct rainbow failed");
+    }
+
+    #[test]
+    #[ignore = "changes physical L-Wireless lighting"]
+    fn direct_transition_sequence() {
+        for color in ["FF0000", "00FF00", "0000FF"] {
+            super::apply("lian", "static", color, 50, 100).expect("direct transition failed");
+        }
     }
 }
