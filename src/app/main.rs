@@ -9,6 +9,7 @@ mod daemon;
 mod giphy;
 mod library;
 mod lian_direct;
+mod tinyuz;
 mod media;
 mod mediax;
 mod presets;

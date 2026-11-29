@@ -4,7 +4,7 @@
 //! the native SLV3 RF protocol used by the 0416:8040 transmitter; only lighting
 //! packets are emitted, never fan/PWM packets.
 
-use std::{thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{f32::consts::TAU, thread, time::Duration};
 use windows::{
     core::{GUID, PCWSTR},
     Win32::{
@@ -17,8 +17,8 @@ use windows::{
         },
         Foundation::{CloseHandle, HANDLE},
         Storage::FileSystem::{
-            CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-            FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ,
+            FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
         },
     },
 };
@@ -37,11 +37,36 @@ struct Group {
 }
 
 const GROUPS: [Group; 5] = [
-    Group { mac: [0x20,0x5c,0x22,0x72,0xab,0x3c], rx: 1, leds: 132, fan: false },
-    Group { mac: [0x12,0x70,0xc2,0x88,0x19,0x70], rx: 2, leds: 116, fan: false },
-    Group { mac: [0xde,0x6b,0x7f,0x72,0xab,0x3c], rx: 3, leds: 52, fan: true },
-    Group { mac: [0xb3,0x7d,0x21,0x72,0xab,0x3c], rx: 4, leds: 78, fan: true },
-    Group { mac: [0x03,0x23,0x34,0x72,0xab,0x3c], rx: 5, leds: 78, fan: true },
+    Group {
+        mac: [0x20, 0x5c, 0x22, 0x72, 0xab, 0x3c],
+        rx: 1,
+        leds: 132,
+        fan: false,
+    },
+    Group {
+        mac: [0x12, 0x70, 0xc2, 0x88, 0x19, 0x70],
+        rx: 2,
+        leds: 116,
+        fan: false,
+    },
+    Group {
+        mac: [0xde, 0x6b, 0x7f, 0x72, 0xab, 0x3c],
+        rx: 3,
+        leds: 52,
+        fan: true,
+    },
+    Group {
+        mac: [0xb3, 0x7d, 0x21, 0x72, 0xab, 0x3c],
+        rx: 4,
+        leds: 78,
+        fan: true,
+    },
+    Group {
+        mac: [0x03, 0x23, 0x34, 0x72, 0xab, 0x3c],
+        rx: 5,
+        leds: 78,
+        fan: true,
+    },
 ];
 
 struct Tx {
@@ -62,14 +87,24 @@ fn interface_path() -> Result<String, String> {
     unsafe {
         let mut len = 0u32;
         let r = CM_Get_Device_Interface_List_SizeW(
-            &mut len, &LIAN_INTERFACE, PCWSTR::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
+            &mut len,
+            &LIAN_INTERFACE,
+            PCWSTR::null(),
+            CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
         );
-        if r != CR_SUCCESS { return Err(format!("Không liệt kê được L-Wireless ({})", r.0)); }
+        if r != CR_SUCCESS {
+            return Err(format!("Không liệt kê được L-Wireless ({})", r.0));
+        }
         let mut buf = vec![0u16; len as usize];
         let r = CM_Get_Device_Interface_ListW(
-            &LIAN_INTERFACE, PCWSTR::null(), &mut buf, CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
+            &LIAN_INTERFACE,
+            PCWSTR::null(),
+            &mut buf,
+            CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
         );
-        if r != CR_SUCCESS { return Err(format!("Không đọc được L-Wireless ({})", r.0)); }
+        if r != CR_SUCCESS {
+            return Err(format!("Không đọc được L-Wireless ({})", r.0));
+        }
         buf.split(|&c| c == 0)
             .filter(|s| !s.is_empty())
             .map(String::from_utf16_lossy)
@@ -82,11 +117,15 @@ fn open_tx() -> Result<Tx, String> {
     let path: Vec<u16> = interface_path()?.encode_utf16().chain(Some(0)).collect();
     unsafe {
         let file = CreateFileW(
-            PCWSTR(path.as_ptr()), FILE_GENERIC_READ.0 | FILE_GENERIC_WRITE.0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING,
+            PCWSTR(path.as_ptr()),
+            FILE_GENERIC_READ.0 | FILE_GENERIC_WRITE.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
             HANDLE::default(),
-        ).map_err(|e| format!("Không mở được SLV3TX: {e}"))?;
+        )
+        .map_err(|e| format!("Không mở được SLV3TX: {e}"))?;
         let mut usb = WINUSB_INTERFACE_HANDLE::default();
         if let Err(e) = WinUsb_Initialize(file, &mut usb) {
             let _ = CloseHandle(file);
@@ -101,7 +140,9 @@ impl Tx {
         let mut written = 0u32;
         unsafe { WinUsb_WritePipe(self.usb, 0x01, packet, Some(&mut written), None) }
             .map_err(|e| format!("L-Wireless từ chối gói USB: {e}"))?;
-        if written != 64 { return Err(format!("Gói USB thiếu: {written}/64 byte")); }
+        if written != 64 {
+            return Err(format!("Gói USB thiếu: {written}/64 byte"));
+        }
         Ok(())
     }
 
@@ -119,27 +160,177 @@ impl Tx {
     }
 }
 
-fn effect_id() -> [u8; 4] {
-    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let day_ms = (ms % 86_400_000) as u32;
-    day_ms.to_be_bytes()
+const CHUNK: usize = 220;
+const MAX_COMPRESSED: usize = 12_288;
+
+struct Upload {
+    group: Group,
+    compressed: Vec<u8>,
+    frames: u16,
+    interval_ticks: u16,
+    id: [u8; 4],
 }
 
-fn static_yuz(leds: u8, rgb: [u8; 3]) -> Result<Vec<u8>, String> {
-    let mut data = match leds {
-        52 => vec![0x03,0,0,0,0xa7,0,0,0,0xaf,0x61,0x03,0],
-        78 => vec![0x03,0,0,0,0xf7,0,0,0,0xfa,0x61,0x03,0],
-        116 => vec![0x03,0,0,0,0xe7,0,0,0,0xbe,0x86,0x03,0x01,0],
-        132 => vec![0x03,0,0,0,0xb7,0,0,0,0xba,0x86,0x03,0x01,0],
-        _ => return Err(format!("Số LED L-Wireless chưa hỗ trợ: {leds}")),
+impl Upload {
+    fn packet(&self, index: usize) -> [u8; 240] {
+        let total = self.compressed.len().div_ceil(CHUNK) + 1;
+        let mut packet = [0u8; 240];
+        packet[0] = 18;
+        packet[1] = 32;
+        packet[2..8].copy_from_slice(&self.group.mac);
+        packet[8..14].copy_from_slice(&MASTER);
+        packet[14..18].copy_from_slice(&self.id);
+        packet[18] = index as u8;
+        packet[19] = total as u8;
+        if index == 0 {
+            packet[20..24].copy_from_slice(&(self.compressed.len() as u32).to_be_bytes());
+            packet[25..27].copy_from_slice(&self.frames.to_be_bytes());
+            packet[27] = self.group.leds;
+            packet[32..34].copy_from_slice(&self.interval_ticks.to_be_bytes());
+        } else {
+            let offset = (index - 1) * CHUNK;
+            let data = &self.compressed[offset..self.compressed.len().min(offset + CHUNK)];
+            packet[20..20 + data.len()].copy_from_slice(data);
+        }
+        packet
+    }
+
+    fn packet_count(&self) -> usize {
+        self.compressed.len().div_ceil(CHUNK) + 1
+    }
+}
+
+fn hsv(h: f32, s: f32, v: f32) -> [u8; 3] {
+    let h = h.rem_euclid(1.0) * 6.0;
+    let i = h.floor() as i32;
+    let f = h - i as f32;
+    let p = v * (1.0 - s);
+    let q = v * (1.0 - s * f);
+    let t = v * (1.0 - s * (1.0 - f));
+    let (r, g, b) = match i {
+        0 => (v, t, p),
+        1 => (q, v, p),
+        2 => (p, v, t),
+        3 => (p, q, v),
+        4 => (t, p, v),
+        _ => (v, p, q),
     };
-    data[5..8].copy_from_slice(&rgb);
-    Ok(data)
+    [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8]
 }
 
-fn send_static(tx: &Tx, group: Group, rgb: [u8; 3]) -> Result<(), String> {
-    let compressed = static_yuz(group.leds, rgb)?;
-    let id = effect_id();
+fn scale(rgb: [u8; 3], level: f32) -> [u8; 3] {
+    [
+        (rgb[0] as f32 * level).round() as u8,
+        (rgb[1] as f32 * level).round() as u8,
+        (rgb[2] as f32 * level).round() as u8,
+    ]
+}
+
+fn render(effect: &str, leds: u8, color: [u8; 3]) -> Result<(Vec<u8>, u16, u16), String> {
+    let (frame_count, interval_ticks) = match effect {
+        "static" | "off" => (1usize, 55u16),
+        "breathing" => (32, 80),
+        "rainbow" => (36, 70),
+        "cycle" => (36, 70),
+        "wave" => (36, 60),
+        "comet" => (36, 55),
+        "strobe" => (12, 90),
+        _ => return Err("Hiệu ứng L-Wireless không hợp lệ".into()),
+    };
+    let mut raw = Vec::with_capacity(frame_count * leds as usize * 3);
+    for frame in 0..frame_count {
+        let phase = frame as f32 / frame_count as f32;
+        for led in 0..leds as usize {
+            let position = led as f32 / leds as f32;
+            let rgb = match effect {
+                "static" => color,
+                "off" => [0, 0, 0],
+                "breathing" => scale(color, 0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos())),
+                "rainbow" => hsv(position + phase, 1.0, 1.0),
+                "cycle" => hsv(phase, 1.0, 1.0),
+                "wave" => scale(
+                    color,
+                    0.06 + 0.94 * (0.5 + 0.5 * ((position * 3.0 - phase) * TAU).cos()),
+                ),
+                "comet" => {
+                    let distance = (position - phase).rem_euclid(1.0);
+                    scale(
+                        color,
+                        if distance < 0.22 {
+                            (1.0 - distance / 0.22).powf(1.7)
+                        } else {
+                            0.015
+                        },
+                    )
+                }
+                "strobe" => scale(color, if frame % 4 == 0 { 1.0 } else { 0.0 }),
+                _ => unreachable!(),
+            };
+            raw.extend_from_slice(&rgb);
+        }
+    }
+    let compressed = crate::tinyuz::compress(&raw)?;
+    if compressed.len() > MAX_COMPRESSED {
+        return Err(format!("Hiệu ứng nén quá lớn: {} byte", compressed.len()));
+    }
+    Ok((compressed, frame_count as u16, interval_ticks))
+}
+
+fn effect_id(compressed: &[u8], frames: u16, leds: u8, interval: u16) -> [u8; 4] {
+    let mut hash = 0x811c_9dc5u32;
+    for byte in compressed
+        .iter()
+        .copied()
+        .chain(frames.to_be_bytes())
+        .chain([leds])
+        .chain(interval.to_be_bytes())
+    {
+        hash = (hash ^ byte as u32).wrapping_mul(0x0100_0193);
+    }
+    let mut id = hash.to_be_bytes();
+    id[0] |= 0x80;
+    id
+}
+
+fn prepare(group: Group, effect: &str, rgb: [u8; 3]) -> Result<Upload, String> {
+    let (compressed, frames, interval_ticks) = render(effect, group.leds, rgb)?;
+    let id = effect_id(&compressed, frames, group.leds, interval_ticks);
+    Ok(Upload {
+        group,
+        compressed,
+        frames,
+        interval_ticks,
+        id,
+    })
+}
+
+fn send_uploads(tx: &Tx, uploads: &[Upload]) -> Result<(), String> {
+    // Send metadata to every receiver in the same round. This keeps the old
+    // four-copy reliability requirement without delaying each group behind
+    // all previous groups.
+    for round in 0..4 {
+        for upload in uploads {
+            tx.rf(upload.group.rx, &upload.packet(0))?;
+        }
+        if round != 3 {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    // Interleave payload chunks. Receivers therefore finish within a handful
+    // of USB writes instead of hundreds of milliseconds apart.
+    let count = uploads.iter().map(Upload::packet_count).max().unwrap_or(1);
+    for index in 1..count {
+        for upload in uploads {
+            if index < upload.packet_count() {
+                tx.rf(upload.group.rx, &upload.packet(index))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn legacy_header(group: Group, compressed: &[u8], id: [u8; 4]) -> [u8; 240] {
     let mut header = [0u8; 240];
     header[0] = 18;
     header[1] = 32;
@@ -154,18 +345,7 @@ fn send_static(tx: &Tx, group: Group, rgb: [u8; 3]) -> Result<(), String> {
     let interval: u16 = if group.fan { 55 } else { 5 };
     header[32..34].copy_from_slice(&interval.to_be_bytes());
 
-    // Firmware expects the metadata frame four times before the payload.
-    for _ in 0..4 { tx.rf(group.rx, &header)?; thread::sleep(Duration::from_millis(20)); }
-    let mut payload = [0u8; 240];
-    payload[0] = 18;
-    payload[1] = 32;
-    payload[2..8].copy_from_slice(&group.mac);
-    payload[8..14].copy_from_slice(&MASTER);
-    payload[14..18].copy_from_slice(&id);
-    payload[18] = 1;
-    payload[19] = 2;
-    payload[20..20 + compressed.len()].copy_from_slice(&compressed);
-    tx.rf(group.rx, &payload)
+    header
 }
 
 fn save_controller_state(tx: &Tx) -> Result<(), String> {
@@ -177,37 +357,73 @@ fn save_controller_state(tx: &Tx) -> Result<(), String> {
     data[14] = 0xff;
     for _ in 0..3 {
         tx.rf(0xff, &data)?;
-        thread::sleep(Duration::from_millis(200));
     }
     Ok(())
 }
 
 pub fn apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
-    if !matches!(effect, "static" | "off") {
-        return Err("Backend trực tiếp hiện hỗ trợ Tĩnh và Tắt; hiệu ứng động đang được chuyển sang RF native".into());
+    if !matches!(
+        effect,
+        "static" | "off" | "breathing" | "rainbow" | "cycle" | "wave" | "comet" | "strobe"
+    ) {
+        return Err("Hiệu ứng L-Wireless không được hỗ trợ".into());
     }
     let n = u32::from_str_radix(color, 16).map_err(|_| "Màu RGB không hợp lệ")?;
-    let rgb = if effect == "off" { [0,0,0] } else { [(n >> 16) as u8, (n >> 8) as u8, n as u8] };
-    let tx = open_tx()?;
-    let groups: Vec<Group> = GROUPS.into_iter().filter(|g| match target {
-        "fans" => g.fan,
-        "strimer" => !g.fan,
-        "lian" => true,
-        _ => false,
-    }).collect();
-    if groups.is_empty() { return Err("Nhóm L-Wireless không hợp lệ".into()); }
-    for group in groups { send_static(&tx, group, rgb)?; thread::sleep(Duration::from_millis(35)); }
+    let rgb = if effect == "off" {
+        [0, 0, 0]
+    } else {
+        [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+    };
+    let tx = open_tx().or_else(|first| {
+        thread::sleep(Duration::from_millis(60));
+        open_tx().map_err(|_| first)
+    })?;
+    let groups: Vec<Group> = GROUPS
+        .into_iter()
+        .filter(|g| match target {
+            "fans" => g.fan,
+            "strimer" => !g.fan,
+            "lian" => true,
+            _ => false,
+        })
+        .collect();
+    if groups.is_empty() {
+        return Err("Nhóm L-Wireless không hợp lệ".into());
+    }
+    let uploads = groups
+        .into_iter()
+        .map(|group| prepare(group, effect, rgb))
+        .collect::<Result<Vec<_>, _>>()?;
+    send_uploads(&tx, &uploads)?;
     save_controller_state(&tx)?;
-    Ok(format!("Đã gửi trực tiếp {} qua WinUSB · không cần L-Connect", if effect == "off" { "lệnh tắt" } else { "màu tĩnh" }))
+    Ok(format!(
+        "Đã tải hiệu ứng {effect} trực tiếp vào L-Wireless · các nhóm chạy đồng bộ"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn static_templates_match_led_lengths() {
-        for leds in [52,78,116,132] {
-            let data = super::static_yuz(leds, [0x11,0x22,0x33]).unwrap();
-            assert_eq!(&data[5..8], &[0x11,0x22,0x33]);
+    fn effects_fit_receiver_memory() {
+        for leds in [52, 78, 116, 132] {
+            for effect in [
+                "static",
+                "off",
+                "breathing",
+                "rainbow",
+                "cycle",
+                "wave",
+                "comet",
+                "strobe",
+            ] {
+                let (data, frames, _) = super::render(effect, leds, [0x11, 0x88, 0xee]).unwrap();
+                assert!(
+                    !data.is_empty() && data.len() <= super::MAX_COMPRESSED,
+                    "{effect}/{leds}: {}",
+                    data.len()
+                );
+                assert_eq!(frames == 1, matches!(effect, "static" | "off"));
+            }
         }
     }
 
@@ -215,5 +431,11 @@ mod tests {
     #[ignore = "changes physical L-Wireless lighting"]
     fn direct_static_red_all_groups() {
         super::apply("lian", "static", "FF0000").expect("direct L-Wireless failed");
+    }
+
+    #[test]
+    #[ignore = "changes physical L-Wireless lighting"]
+    fn direct_rainbow_all_groups() {
+        super::apply("lian", "rainbow", "00FFFF").expect("direct rainbow failed");
     }
 }

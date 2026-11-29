@@ -307,11 +307,13 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     let fields: Vec<&str> = action.split('|').collect();
     if fields.len() != 4 || fields[0] != "lighting" { return Err("Lệnh ánh sáng không hợp lệ".into()); }
     let (target, effect, color) = (fields[1], fields[2], fields[3]);
-    if !matches!(effect, "off" | "static" | "breathing" | "rainbow")
-        || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
+    let lian_target = matches!(target, "fans" | "strimer" | "lian");
+    let known_effect = matches!(effect, "off" | "static" | "breathing" | "rainbow")
+        || (lian_target && matches!(effect, "cycle" | "wave" | "comet" | "strobe"));
+    if !known_effect || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Hiệu ứng hoặc màu không hợp lệ".into());
     }
-    if matches!(target, "fans" | "strimer" | "lian") {
+    if lian_target {
         return lian_apply(target, effect, color);
     }
     stop_lconnect()?;
@@ -343,7 +345,6 @@ fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String>
     // both services, then write the native SLV3 RF frames ourselves.
     let _ = sc("stop", "LConnectServiceWatcher");
     let _ = sc("stop", "LConnectService");
-    std::thread::sleep(std::time::Duration::from_millis(350));
     crate::lian_direct::apply(target, effect, color)
 }
 

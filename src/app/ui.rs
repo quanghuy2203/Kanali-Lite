@@ -179,8 +179,29 @@ fn effect_code(label: &str) -> &'static str {
         "Tắt" => "off",
         "Nhịp thở" => "breathing",
         "Cầu vồng" => "rainbow",
+        "Chuyển màu" => "cycle",
+        "Sóng màu" => "wave",
+        "Sao băng" => "comet",
+        "Chớp" => "strobe",
         _ => "static",
     }
+}
+
+fn lian_lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
+    egui::ComboBox::from_id_salt(ui.next_auto_id())
+        .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
+            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Chuyển màu", "Sóng màu", "Sao băng", "Chớp"] {
+                ui.selectable_value(effect, name.into(), name);
+            }
+        });
+    ui.horizontal(|ui| {
+        for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
+            let button = egui::Button::new("").fill(*shade)
+                .stroke(Stroke::new(if *color == i { 3.0_f32 } else { 1.0_f32 }, if *color == i { Color32::WHITE } else { BORDER }))
+                .min_size(vec2(30.0, 28.0));
+            if ui.add(button).clicked() { *color = i; }
+        }
+    });
 }
 
 fn lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
@@ -747,7 +768,7 @@ impl App {
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho toàn bộ quạt");
-                    lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
+                    lian_lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
                     if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() { lighting_command("fans", &self.fan_effect, self.fan_color); }
                 });
             }
@@ -774,7 +795,7 @@ impl App {
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho hai Strimer");
-                    lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
+                    lian_lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
                     if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() { lighting_command("strimer", &self.strimer_effect, self.strimer_color); }
                 });
             }
@@ -783,7 +804,7 @@ impl App {
                     card(&mut cols[0], |ui| {
                         title(ui, "Đồng bộ Lian Li");
                         ui.label(RichText::new("Quạt TL + hai Strimer").color(DIM));
-                        lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
+                        lian_lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
                         if primary_button(ui, "Đồng bộ Lian Li").clicked() { lighting_command("lian", &self.lian_effect, self.lian_color); }
                     });
                     card(&mut cols[1], |ui| {
