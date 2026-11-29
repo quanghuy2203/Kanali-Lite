@@ -347,7 +347,8 @@ fn rgb_json(color: &str) -> serde_json::Value {
 }
 
 fn ensure_lconnect_service() -> Result<(), String> {
-    if !service_running("LConnectService") { sc("start", "LConnectService")?; }
+    let freshly_started = !service_running("LConnectService");
+    if freshly_started { sc("start", "LConnectService")?; }
     let started = Instant::now();
     while std::net::TcpStream::connect_timeout(
         &"127.0.0.1:11021".parse().unwrap(), Duration::from_millis(120)).is_err()
@@ -357,23 +358,11 @@ fn ensure_lconnect_service() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(120));
     }
-    // The HTTP listener appears well before RF discovery has completed. Do
-    // not treat an open TCP port as hardware readiness: wait until all five
-    // bound wireless groups (3 fan groups + 2 Strimers) are visible.
-    let discovery_started = Instant::now();
-    loop {
-        let ready = ureq::post("http://127.0.0.1:11021/?action=LWireless&type=1")
-            .timeout(Duration::from_secs(2))
-            .call()
-            .ok()
-            .and_then(|r| r.into_string().ok())
-            .is_some_and(|body| body.matches("MacStr").count() >= 5);
-        if ready { break; }
-        if discovery_started.elapsed() > Duration::from_secs(12) {
-            return Err("Bộ phát L-Wireless chưa tìm đủ 3 nhóm quạt và 2 Strimer".into());
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
+    // Request type 1 deliberately returns an empty HTTP body in current
+    // L-Connect builds, so the old JSON/MacStr readiness check could never
+    // succeed. The RF controller is initialized about 5 seconds after a cold
+    // service start; an already-running service can accept writes at once.
+    if freshly_started { std::thread::sleep(Duration::from_millis(6200)); }
     Ok(())
 }
 
@@ -389,28 +378,29 @@ fn lian_post(request_type: u8, body: serde_json::Value) -> Result<(), String> {
     }
 }
 
-fn fan_body(effect: &str, color: &str) -> serde_json::Value {
+fn fan_body(effect: &str, color: &str, mac: Option<&str>, fan_count: u8, led_num: u16) -> serde_json::Value {
     let (mode, brightness, shade) = match effect {
         "off" => (3, 0, "000000"),
         "breathing" => (4, 255, color),
         "rainbow" => (1, 255, color),
         _ => (3, 255, color),
     };
-    json!({"DevType":28,"MacStr":null,"FanCount":0,"SLV3Mode":4,"SLV4Mode":1,
+    json!({"DevType":28,"MacStr":mac,"FanCount":fan_count,"SLV3Mode":4,"SLV4Mode":1,
         "TLV2Mode":mode,"SLINFWMode":0,"CLMode":1,"H2Mode":1,"P28Mode":1,
+        "LC217Mode":0,"UpDownSwap":false,"MergeMode":false,
         "LC217Effects":0,"Scope":5,"Speed":5,"Direction":0,"Brightness":brightness,
-        "Color":[rgb_json(shade)],"LedNum":0})
+        "Color":[rgb_json(shade)],"LedNum":led_num})
 }
 
-fn strimer_body(effect: &str, color: &str) -> serde_json::Value {
+fn strimer_body(effect: &str, color: &str, mac: Option<&str>, led_num: u16) -> serde_json::Value {
     let (mode, brightness, shade) = match effect {
         "off" => (35, 0, "000000"),
         "breathing" => (32, 255, color),
         "rainbow" => (29, 255, color),
         _ => (31, 255, color),
     };
-    json!({"MacStr":null,"Mode":mode,"Scope":2,"Speed":5,"Direction":0,
-        "Brightness":brightness,"Color":[rgb_json(shade)],"LedNum":0})
+    json!({"MacStr":mac,"Mode":mode,"Scope":2,"Speed":5,"Direction":0,
+        "Brightness":brightness,"Color":[rgb_json(shade)],"LedNum":led_num})
 }
 
 fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
@@ -422,8 +412,26 @@ fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String>
     }
     ensure_lconnect_service()?;
     let result = (|| {
-        if matches!(target, "fans" | "lian") { lian_post(27, fan_body(effect, color))?; }
-        if matches!(target, "strimer" | "lian") { lian_post(28, strimer_body(effect, color))?; }
+        // Address every bound group directly. The SetAll handlers (27/28)
+        // depend on UI-owned snapshots and silently no-op when L-Connect's UI
+        // is closed, even though they return HTTP 200.
+        if matches!(target, "fans" | "lian") {
+            for (mac, count, leds) in [
+                ("de:6b:7f:72:ab:3c", 2, 52),
+                ("b3:7d:21:72:ab:3c", 3, 78),
+                ("03:23:34:72:ab:3c", 3, 78),
+            ] {
+                lian_post(7, fan_body(effect, color, Some(mac), count, leds))?;
+            }
+        }
+        if matches!(target, "strimer" | "lian") {
+            for (mac, leds) in [
+                ("20:5c:22:72:ab:3c", 132),
+                ("12:70:c2:88:19:70", 116),
+            ] {
+                lian_post(9, strimer_body(effect, color, Some(mac), leds))?;
+            }
+        }
         Ok::<_, String>(())
     })();
     // RF writes finish after the HTTP handler schedules the hardware packet.
@@ -788,14 +796,14 @@ mod rgb_tests {
 
     #[test]
     fn lian_payloads_are_lighting_only() {
-        let fan = super::fan_body("static", "00FFFF");
+        let fan = super::fan_body("static", "00FFFF", None, 0, 0);
         assert_eq!(fan["DevType"], 28);
         assert_eq!(fan["TLV2Mode"], 3);
         assert_eq!(fan["Color"][0]["G"], 255);
         assert!(fan.get("PWM").is_none());
         assert!(fan.get("FanSpeed").is_none());
 
-        let strimer = super::strimer_body("rainbow", "FF0000");
+        let strimer = super::strimer_body("rainbow", "FF0000", None, 0);
         assert_eq!(strimer["Mode"], 29);
         assert!(strimer.get("PWM").is_none());
     }
