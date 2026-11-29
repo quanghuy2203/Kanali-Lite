@@ -394,6 +394,12 @@ struct App {
     ram_color: usize,
     gpu_effect: String,
     gpu_color: usize,
+    fan_effect: String,
+    fan_color: usize,
+    strimer_effect: String,
+    strimer_color: usize,
+    lian_effect: String,
+    lian_color: usize,
     sync_effect: String,
     sync_color: usize,
     logo: Option<egui::TextureHandle>,
@@ -434,6 +440,12 @@ impl App {
             ram_color: 0,
             gpu_effect: "Tĩnh".into(),
             gpu_color: 0,
+            fan_effect: "Tĩnh".into(),
+            fan_color: 0,
+            strimer_effect: "Tĩnh".into(),
+            strimer_color: 0,
+            lian_effect: "Tĩnh".into(),
+            lian_color: 0,
             sync_effect: "Tĩnh".into(),
             sync_color: 0,
             logo: None,
@@ -645,7 +657,7 @@ impl App {
         egui::Frame::none().fill(Color32::from_rgb(20,27,35)).stroke(Stroke::new(1.0_f32,ACCENT.gamma_multiply(0.45))).rounding(18.0).inner_margin(Margin::same(22.0)).show(ui,|ui|{
             ui.label(RichText::new("KANALI LIGHTING").small().strong().color(ACCENT));
             ui.label(RichText::new("Ánh sáng theo cách của bạn").size(28.0).strong());
-            ui.label(RichText::new("Điều khiển riêng RAM Lexar và Zotac GPU, hoặc đồng bộ cả hai từ một bảng màu.").color(DIM));
+            ui.label(RichText::new("Điều khiển riêng RAM, GPU, quạt TL V2 và Strimer; chỉ tác động ánh sáng.").color(DIM));
             ui.add_space(12.0);
             pill(ui,if !l.lconnect_running{GOOD}else{WARN},if !l.lconnect_running{"Kanali đang giữ quyền độc lập"}else{"Cần tắt L-Connect để tránh xung đột"});
         });
@@ -666,6 +678,32 @@ impl App {
             lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color);
             if primary_button(ui, "Áp dụng cho GPU").clicked() {
                 lighting_command("gpu", &self.gpu_effect, self.gpu_color);
+            }
+        });
+        card(ui, |ui| {
+            title(ui, "Lian Li UNI FAN TL V2");
+            ui.label(RichText::new(if l.lian_wireless {"3 nhóm · 8 quạt đã nhận diện"} else {"Chưa nhận bộ phát L-Wireless"}).size(17.0).strong());
+            ui.label(RichText::new("LED riêng biệt · không gửi lệnh PWM hoặc tốc độ quạt").small().color(DIM));
+            lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color);
+            if primary_button(ui, "Áp dụng cho quạt").clicked() {
+                lighting_command("fans", &self.fan_effect, self.fan_color);
+            }
+        });
+        card(ui, |ui| {
+            title(ui, "Lian Li Strimer Wireless");
+            ui.label(RichText::new(if l.lian_wireless {"2 Strimer đã nhận diện"} else {"Chưa nhận bộ phát L-Wireless"}).size(17.0).strong());
+            ui.label(RichText::new("Điều khiển hai dây nguồn RGB cùng một hiệu ứng").small().color(DIM));
+            lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color);
+            if primary_button(ui, "Áp dụng cho Strimer").clicked() {
+                lighting_command("strimer", &self.strimer_effect, self.strimer_color);
+            }
+        });
+        card(ui, |ui| {
+            title(ui, "Đồng bộ Lian Li");
+            ui.label(RichText::new("Cùng hiệu ứng, màu và tốc độ cho quạt TL V2 + 2 Strimer").color(DIM));
+            lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color);
+            if primary_button(ui, "Đồng bộ quạt + Strimer").clicked() {
+                lighting_command("lian", &self.lian_effect, self.lian_color);
             }
         });
         card(ui, |ui| {

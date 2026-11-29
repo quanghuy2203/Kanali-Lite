@@ -1,7 +1,8 @@
 //! Lightweight host telemetry and opt-in RGB ownership helpers.
 use kanali_rs::config::{LightingInfo, Telemetry};
 use serde::Deserialize;
-use std::{os::windows::process::CommandExt, process::Command};
+use serde_json::json;
+use std::{os::windows::process::CommandExt, process::Command, time::{Duration, Instant}};
 use windows::Win32::{
     Foundation::FILETIME,
     System::{
@@ -117,6 +118,11 @@ struct Memory {
 struct Video {
     name: Option<String>,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct PnpEntity {
+    device_id: Option<String>,
+}
 
 fn service_running(name: &str) -> bool {
     Command::new("sc.exe")
@@ -159,6 +165,11 @@ pub fn scan_lighting() -> LightingInfo {
                     .filter_map(|r| r.name)
                     .find(|n| n.to_ascii_lowercase().contains("nvidia"))
                     .unwrap_or_default();
+            }
+            if let Ok(rows) = db.raw_query::<PnpEntity>("SELECT DeviceID FROM Win32_PnPEntity") {
+                info.lian_wireless = rows.into_iter().filter_map(|r| r.device_id).any(|id| {
+                    id.to_ascii_uppercase().contains("VID_0416&PID_8040")
+                });
             }
         }
     }
@@ -301,6 +312,9 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
         || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Hiệu ứng hoặc màu không hợp lệ".into());
     }
+    if matches!(target, "fans" | "strimer" | "lian") {
+        return lian_apply(target, effect, color);
+    }
     stop_lconnect()?;
     match target {
         "ram" => ram_apply(effect, color)?,
@@ -323,6 +337,79 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     }
     let label = match effect { "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng", _ => "Tĩnh" };
     Ok(format!("Đã áp dụng {label} cho {} · L-Connect vẫn tắt", match target { "ram" => "RAM", "gpu" => "GPU", _ => "RAM + GPU" }))
+}
+
+fn rgb_json(color: &str) -> serde_json::Value {
+    let n = u32::from_str_radix(color, 16).unwrap_or(0);
+    let (r, g, b) = ((n >> 16) as u8, (n >> 8) as u8, n as u8);
+    json!({"ColorContext":null,"A":255,"R":r,"G":g,"B":b,
+        "ScA":1.0,"ScR":r as f32 / 255.0,"ScG":g as f32 / 255.0,"ScB":b as f32 / 255.0})
+}
+
+fn ensure_lconnect_service() -> Result<(), String> {
+    if !service_running("LConnectService") { sc("start", "LConnectService")?; }
+    let started = Instant::now();
+    while std::net::TcpStream::connect_timeout(
+        &"127.0.0.1:11021".parse().unwrap(), Duration::from_millis(120)).is_err()
+    {
+        if started.elapsed() > Duration::from_secs(10) {
+            return Err("Dịch vụ Lian Li khởi động quá lâu".into());
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    // The HTTP listener appears before RF discovery has completed.
+    if started.elapsed() < Duration::from_millis(1300) {
+        std::thread::sleep(Duration::from_millis(1300) - started.elapsed());
+    }
+    Ok(())
+}
+
+fn lian_post(request_type: u8, body: serde_json::Value) -> Result<(), String> {
+    let url = format!("http://127.0.0.1:11021/?action=LWireless&type={request_type}");
+    ureq::post(&url).timeout(Duration::from_secs(5)).send_json(body)
+        .map(|_| ())
+        .map_err(|e| format!("L-Wireless không nhận lệnh: {e}"))
+}
+
+fn fan_body(effect: &str, color: &str) -> serde_json::Value {
+    let (mode, brightness, shade) = match effect {
+        "off" => (3, 0, "000000"),
+        "breathing" => (4, 255, color),
+        "rainbow" => (1, 255, color),
+        _ => (3, 255, color),
+    };
+    json!({"DevType":28,"MacStr":null,"FanCount":0,"SLV3Mode":4,"SLV4Mode":1,
+        "TLV2Mode":mode,"SLINFWMode":0,"CLMode":1,"H2Mode":1,"P28Mode":1,
+        "LC217Effects":0,"Scope":5,"Speed":5,"Direction":0,"Brightness":brightness,
+        "Color":[rgb_json(shade)],"LedNum":0})
+}
+
+fn strimer_body(effect: &str, color: &str) -> serde_json::Value {
+    let (mode, brightness, shade) = match effect {
+        "off" => (35, 0, "000000"),
+        "breathing" => (32, 255, color),
+        "rainbow" => (29, 255, color),
+        _ => (31, 255, color),
+    };
+    json!({"MacStr":null,"Mode":mode,"Scope":2,"Speed":5,"Direction":0,
+        "Brightness":brightness,"Color":[rgb_json(shade)],"LedNum":0})
+}
+
+fn lian_apply(target: &str, effect: &str, color: &str) -> Result<String, String> {
+    ensure_lconnect_service()?;
+    let result = (|| {
+        if matches!(target, "fans" | "lian") { lian_post(27, fan_body(effect, color))?; }
+        if matches!(target, "strimer" | "lian") { lian_post(28, strimer_body(effect, color))?; }
+        Ok::<_, String>(())
+    })();
+    // Keep L-Connect's UI and watcher closed. The wireless controllers retain
+    // their hardware effect after the service releases the USB transmitter.
+    let _ = sc("stop", "LConnectService");
+    result?;
+    let label = match effect { "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng", _ => "Tĩnh" };
+    Ok(format!("Đã áp dụng {label} cho {} · không thay đổi PWM", match target {
+        "fans" => "3 nhóm quạt TL V2", "strimer" => "2 Strimer", _ => "quạt + Strimer"
+    }))
 }
 
 fn lexar_ram_off() -> Result<(), String> {
@@ -668,5 +755,19 @@ mod rgb_tests {
         assert!(super::ram_effect_matches(sample, "breathing", "00FF00"));
         assert!(!super::ram_effect_matches(sample, "static", "00FF00"));
         assert!(!super::ram_effect_matches(sample, "breathing", "FF0000"));
+    }
+
+    #[test]
+    fn lian_payloads_are_lighting_only() {
+        let fan = super::fan_body("static", "00FFFF");
+        assert_eq!(fan["DevType"], 28);
+        assert_eq!(fan["TLV2Mode"], 3);
+        assert_eq!(fan["Color"][0]["G"], 255);
+        assert!(fan.get("PWM").is_none());
+        assert!(fan.get("FanSpeed").is_none());
+
+        let strimer = super::strimer_body("rainbow", "FF0000");
+        assert_eq!(strimer["Mode"], 29);
+        assert!(strimer.get("PWM").is_none());
     }
 }

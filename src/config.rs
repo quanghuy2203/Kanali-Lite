@@ -167,6 +167,7 @@ pub struct Telemetry {
 pub struct LightingInfo {
     pub ram: String,
     pub gpu: String,
+    pub lian_wireless: bool,
     pub lconnect_running: bool,
     pub openrgb_available: bool,
     pub exclusive: bool,
