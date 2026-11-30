@@ -341,15 +341,28 @@ fn send_uploads(tx: &Tx, uploads: &[Upload]) -> Result<(), String> {
             thread::sleep(Duration::from_millis(20));
         }
     }
-    // Interleave payload chunks. Receivers therefore finish within a handful
-    // of USB writes instead of hundreds of milliseconds apart.
+    // Stage every receiver up to (but excluding) its final payload packet.
+    // Compressed sizes differ significantly between a 52-LED fan group and a
+    // 132-LED Strimer. Letting a short upload finish while a long one is still
+    // in flight starts their animations at different phases and can leave a
+    // receiver displaying its previous frame.
     let count = uploads.iter().map(Upload::packet_count).max().unwrap_or(1);
     for index in 1..count {
         for upload in uploads {
-            if index < upload.packet_count() {
+            if index + 1 < upload.packet_count() {
                 tx.rf(upload.group.rx, &upload.packet(index))?;
                 thread::sleep(Duration::from_millis(3));
             }
+        }
+    }
+    // The last indexed packet is the receiver's commit point. Send all commit
+    // packets as one tight burst so five independently sized devices switch on
+    // the same button press and begin at the same animation frame.
+    thread::sleep(Duration::from_millis(15));
+    for upload in uploads {
+        let last = upload.packet_count() - 1;
+        if last > 0 {
+            tx.rf(upload.group.rx, &upload.packet(last))?;
         }
     }
     Ok(())
@@ -418,6 +431,11 @@ fn apply_inner(target: &str, effect: &str, color: &str, speed: u8, brightness: u
             "fans" => g.fan,
             "strimer" => !g.fan,
             "lian" => true,
+            "rx1" => g.rx == 1,
+            "rx2" => g.rx == 2,
+            "rx3" => g.rx == 3,
+            "rx4" => g.rx == 4,
+            "rx5" => g.rx == 5,
             _ => false,
         })
         .collect();
@@ -494,5 +512,22 @@ mod tests {
         for color in ["FF0000", "00FF00", "0000FF"] {
             super::apply("lian", "static", color, 50, 100).expect("direct transition failed");
         }
+    }
+
+    #[test]
+    #[ignore = "checks every paired L-Wireless receiver separately"]
+    fn direct_each_paired_receiver() {
+        for (target, color) in [
+            ("rx1", "FF0000"),
+            ("rx2", "00FF00"),
+            ("rx3", "0000FF"),
+            ("rx4", "FFFF00"),
+            ("rx5", "00FFFF"),
+        ] {
+            super::apply(target, "static", color, 50, 70)
+                .unwrap_or_else(|error| panic!("{target} failed: {error}"));
+        }
+        super::apply("lian", "cycle", "00FFFF", 60, 80)
+            .expect("failed to restore a common effect");
     }
 }
