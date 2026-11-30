@@ -15,20 +15,6 @@ concurrency:
   group: windows-build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
-    runs-on: windows-latest
-    env:
-      KANALI_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: tests
-      - name: Unit and integration tests
-        run: cargo test --locked --lib --bin kanali
-      - name: Windows capture smoke test
-        run: cargo test --locked --bin kanali windows_capture_tool_encodes_visible_device_clip -- --ignored
   build:
     runs-on: windows-latest
     env:
@@ -40,7 +26,6 @@ jobs:
           targets: i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release
           workspaces: |
             . -> target
             ene-helper -> ene-helper/target
@@ -49,6 +34,10 @@ jobs:
         run: |
           cargo build --release --target i686-pc-windows-msvc --manifest-path ene-helper/Cargo.toml
           "KANALI_ENE_HELPER=$pwd/ene-helper/target/i686-pc-windows-msvc/release/kanali-ene-helper.exe" >> $env:GITHUB_ENV
+      - name: Unit and integration tests
+        run: cargo test --locked --lib --bin kanali
+      - name: Windows capture smoke test
+        run: cargo test --locked --bin kanali windows_capture_tool_encodes_visible_device_clip -- --ignored
       - run: cargo build --locked --release --bin kanali
       - id: package
         shell: pwsh
