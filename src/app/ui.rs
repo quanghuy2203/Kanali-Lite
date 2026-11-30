@@ -589,6 +589,8 @@ struct App {
     lcd_rotation: u8,
     lcd_effect: String,
     lcd_speed: u8,
+    lcd_content_tab: usize,
+    lcd_grouped: bool,
     lcd_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     lcd_note: String,
     strimer_effect: String,
@@ -661,6 +663,8 @@ impl App {
             lcd_rotation: 0,
             lcd_effect: "Neon Orbit".into(),
             lcd_speed: 55,
+            lcd_content_tab: 1,
+            lcd_grouped: false,
             lcd_job: None,
             lcd_note: String::new(),
             strimer_effect: "Tĩnh".into(),
@@ -1610,6 +1614,20 @@ impl App {
                                                 });
                                             ui.add_space(2.0);
                                         }
+                                        ui.add_space(6.0);
+                                        ui.checkbox(
+                                            &mut self.lcd_grouped,
+                                            "Ghép nội dung nhiều LCD",
+                                        );
+                                        ui.label(
+                                            RichText::new(if self.lcd_grouped {
+                                                "Cùng nội dung trên cả cụm"
+                                            } else {
+                                                "Mỗi LCD hiển thị độc lập"
+                                            })
+                                            .small()
+                                            .color(DIM),
+                                        );
                                     });
                                 });
                             });
@@ -1627,31 +1645,85 @@ impl App {
                                                 .strong()
                                                 .color(cyan),
                                         );
-                                        egui::ComboBox::from_id_salt("lcd-effect-lconnect")
-                                            .selected_text(&self.lcd_effect)
-                                            .width(210.0)
-                                            .show_ui(ui, |ui| {
-                                                for name in [
-                                                    "Neon Orbit",
-                                                    "Pulse Rings",
-                                                    "Aurora",
-                                                    "Cyber Grid",
-                                                ] {
-                                                    ui.selectable_value(
-                                                        &mut self.lcd_effect,
-                                                        name.into(),
-                                                        name,
-                                                    );
-                                                }
-                                            });
                                         ui.horizontal(|ui| {
-                                            if primary_button(ui, "Phát hiệu ứng").clicked() {
-                                                start_effect = Some(self.lcd_effect.clone());
-                                            }
-                                            if ui.button("Ảnh / GIF").clicked() {
-                                                pick_media = true;
+                                            for (tab, label) in [
+                                                (0, "Cảm biến"),
+                                                (1, "Ảnh / GIF"),
+                                                (2, "Animation"),
+                                            ] {
+                                                if ui
+                                                    .selectable_label(
+                                                        self.lcd_content_tab == tab,
+                                                        RichText::new(label).small(),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    self.lcd_content_tab = tab;
+                                                }
                                             }
                                         });
+                                        ui.add_space(5.0);
+                                        match self.lcd_content_tab {
+                                            0 => {
+                                                ui.label(
+                                                    RichText::new("Bố cục giám sát")
+                                                        .small()
+                                                        .color(DIM),
+                                                );
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for sensor in ["CPU", "GPU", "RAM"] {
+                                                        let value = match sensor {
+                                                            "CPU" => self.state.telemetry.cpu,
+                                                            "GPU" => self.state.telemetry.gpu,
+                                                            _ => self.state.telemetry.memory,
+                                                        };
+                                                        ui.add_sized(
+                                                            [66.0, 38.0],
+                                                            egui::Button::new(format!(
+                                                                "{sensor}\n{value}%"
+                                                            ))
+                                                            .fill(panel),
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                            1 => {
+                                                ui.label(
+                                                    RichText::new(
+                                                        "JPG · PNG · GIF động · thư viện riêng",
+                                                    )
+                                                    .small()
+                                                    .color(DIM),
+                                                );
+                                                if primary_button(ui, "Chọn từ thư viện media")
+                                                    .clicked()
+                                                {
+                                                    pick_media = true;
+                                                }
+                                            }
+                                            _ => {
+                                                egui::ComboBox::from_id_salt("lcd-effect-lconnect")
+                                                    .selected_text(&self.lcd_effect)
+                                                    .width(210.0)
+                                                    .show_ui(ui, |ui| {
+                                                        for name in [
+                                                            "Neon Orbit",
+                                                            "Pulse Rings",
+                                                            "Aurora",
+                                                            "Cyber Grid",
+                                                        ] {
+                                                            ui.selectable_value(
+                                                                &mut self.lcd_effect,
+                                                                name.into(),
+                                                                name,
+                                                            );
+                                                        }
+                                                    });
+                                                if primary_button(ui, "Phát animation").clicked() {
+                                                    start_effect = Some(self.lcd_effect.clone());
+                                                }
+                                            }
+                                        }
                                         if ui.button("■ Dừng nội dung động").clicked() {
                                             crate::lian_lcd::stop_animation();
                                             self.lcd_note = "Đã dừng nội dung động".into();
@@ -1709,9 +1781,13 @@ impl App {
                 });
             });
 
-        let target = crate::lian_lcd::LCDS
-            .get(self.lcd_selected)
-            .map(|v| v.0.to_owned());
+        let target = if self.lcd_grouped {
+            None
+        } else {
+            crate::lian_lcd::LCDS
+                .get(self.lcd_selected)
+                .map(|v| v.0.to_owned())
+        };
         if let Some(effect) = start_effect {
             let speed = self.lcd_speed;
             self.start_lcd_job("Đang dựng hiệu ứng LCD…", move || {
