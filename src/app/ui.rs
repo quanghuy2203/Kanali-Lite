@@ -1403,6 +1403,351 @@ impl App {
     }
 
     fn lcd_page(&mut self, ui: &mut egui::Ui) {
+        let navy = Color32::from_rgb(9, 27, 60);
+        let panel = Color32::from_rgb(16, 48, 91);
+        let cyan = Color32::from_rgb(25, 197, 255);
+        let selected_name = crate::lian_lcd::LCDS
+            .get(self.lcd_selected)
+            .map(|v| v.1)
+            .unwrap_or("Tất cả TL LCD");
+        let mut start_effect = None;
+        let mut pick_media = false;
+        let mut apply_display = false;
+
+        egui::Frame::none()
+            .fill(navy)
+            .stroke(Stroke::new(1.0_f32, cyan.gamma_multiply(0.55)))
+            .rounding(14.0)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(16.0);
+                    ui.label(RichText::new("◉  L-WIRELESS SYNC").size(17.0).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(16.0);
+                        pill(
+                            ui,
+                            if self.lcd_detected == 5 { GOOD } else { WARN },
+                            &format!("{} / 5 đã kết nối", self.lcd_detected),
+                        );
+                    });
+                });
+                ui.add_space(8.0);
+                ui.separator();
+
+                ui.horizontal_top(|ui| {
+                    egui::Frame::none()
+                        .fill(Color32::from_rgb(8, 24, 53))
+                        .inner_margin(Margin::same(9.0))
+                        .show(ui, |ui| {
+                            ui.set_width(178.0);
+                            ui.label(RichText::new("THIẾT BỊ ĐÃ GHÉP NỐI").small().color(cyan));
+                            ui.add_space(5.0);
+                            for (index, (_, name, group, position)) in
+                                crate::lian_lcd::LCDS.iter().enumerate()
+                            {
+                                let selected = self.lcd_selected == index;
+                                let response = egui::Frame::none()
+                                    .fill(if selected {
+                                        panel
+                                    } else {
+                                        Color32::TRANSPARENT
+                                    })
+                                    .stroke(Stroke::new(
+                                        1.0_f32,
+                                        if selected { cyan } else { Color32::TRANSPARENT },
+                                    ))
+                                    .rounding(4.0)
+                                    .inner_margin(Margin::symmetric(8.0, 7.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(format!("#{group}"))
+                                                    .color(if selected { cyan } else { DIM }),
+                                            );
+                                            ui.vertical(|ui| {
+                                                ui.label(
+                                                    RichText::new(*name)
+                                                        .strong()
+                                                        .color(Color32::WHITE),
+                                                );
+                                                ui.label(
+                                                    RichText::new(format!(
+                                                        "LCD · vị trí {}",
+                                                        position + 1
+                                                    ))
+                                                    .small()
+                                                    .color(DIM),
+                                                );
+                                            });
+                                        });
+                                    })
+                                    .response;
+                                if response.interact(egui::Sense::click()).clicked() {
+                                    self.lcd_selected = index;
+                                }
+                                ui.add_space(3.0);
+                            }
+                            ui.separator();
+                            let all = self.lcd_selected == crate::lian_lcd::LCDS.len();
+                            if ui
+                                .add_sized(
+                                    [ui.available_width(), 36.0],
+                                    egui::Button::new(RichText::new("Đồng bộ cả 5 LCD").strong())
+                                        .fill(if all { cyan } else { panel }),
+                                )
+                                .clicked()
+                            {
+                                self.lcd_selected = crate::lian_lcd::LCDS.len();
+                            }
+                        });
+
+                    ui.vertical(|ui| {
+                        ui.set_min_width(610.0);
+                        egui::Frame::none()
+                            .fill(panel)
+                            .inner_margin(Margin::same(18.0))
+                            .show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(385.0);
+                                        ui.label(
+                                            RichText::new(
+                                                "Nhấn vào màn hình để chọn nội dung hiển thị.",
+                                            )
+                                            .small()
+                                            .color(Color32::WHITE),
+                                        );
+                                        ui.add_space(18.0);
+                                        ui.horizontal(|ui| {
+                                            for fan in 0..3 {
+                                                let (rect, response) = ui.allocate_exact_size(
+                                                    vec2(118.0, 182.0),
+                                                    egui::Sense::click(),
+                                                );
+                                                let active = self.lcd_selected == fan
+                                                    || self.lcd_selected
+                                                        == crate::lian_lcd::LCDS.len();
+                                                ui.painter().rect_filled(
+                                                    rect,
+                                                    5.0,
+                                                    Color32::from_rgb(8, 24, 52),
+                                                );
+                                                ui.painter().rect_stroke(
+                                                    rect,
+                                                    5.0,
+                                                    Stroke::new(
+                                                        if active { 2.0_f32 } else { 1.0_f32 },
+                                                        if active { cyan } else { BORDER },
+                                                    ),
+                                                );
+                                                let center = rect.center() - vec2(0.0, 8.0);
+                                                ui.painter().circle_stroke(
+                                                    center,
+                                                    46.0,
+                                                    Stroke::new(3.0_f32, cyan.gamma_multiply(0.7)),
+                                                );
+                                                for blade in 0..7 {
+                                                    let a =
+                                                        blade as f32 * std::f32::consts::TAU / 7.0;
+                                                    let p = center + vec2(a.cos(), a.sin()) * 28.0;
+                                                    ui.painter().circle_filled(
+                                                        p,
+                                                        13.0,
+                                                        Color32::from_rgb(42, 63, 89),
+                                                    );
+                                                }
+                                                ui.painter().circle_filled(
+                                                    center,
+                                                    27.0,
+                                                    Color32::from_rgb(12, 19, 30),
+                                                );
+                                                ui.painter().text(
+                                                    center,
+                                                    egui::Align2::CENTER_CENTER,
+                                                    "KANALI",
+                                                    egui::FontId::proportional(11.0),
+                                                    Color32::WHITE,
+                                                );
+                                                ui.painter().text(
+                                                    rect.center_bottom() - vec2(0.0, 12.0),
+                                                    egui::Align2::CENTER_BOTTOM,
+                                                    format!("LCD {}", fan + 1),
+                                                    egui::FontId::proportional(12.0),
+                                                    if active { cyan } else { DIM },
+                                                );
+                                                if response.clicked()
+                                                    && fan < crate::lian_lcd::LCDS.len()
+                                                {
+                                                    self.lcd_selected = fan;
+                                                }
+                                            }
+                                        });
+                                    });
+
+                                    ui.vertical(|ui| {
+                                        ui.set_width(190.0);
+                                        for (icon, value) in [
+                                            ("▣", "12cm · TL LCD"),
+                                            ("◉", selected_name),
+                                            ("◫", "400 × 400 px"),
+                                            (
+                                                "↻",
+                                                &format!("Xoay {}°", self.lcd_rotation as u16 * 90),
+                                            ),
+                                        ] {
+                                            egui::Frame::none()
+                                                .fill(Color32::from_rgb(11, 34, 69))
+                                                .inner_margin(Margin::same(9.0))
+                                                .show(ui, |ui| {
+                                                    ui.horizontal(|ui| {
+                                                        ui.label(RichText::new(icon).color(cyan));
+                                                        ui.label(
+                                                            RichText::new(value)
+                                                                .small()
+                                                                .color(Color32::WHITE),
+                                                        );
+                                                    });
+                                                });
+                                            ui.add_space(2.0);
+                                        }
+                                    });
+                                });
+                            });
+
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(8, 25, 54))
+                            .inner_margin(Margin::same(14.0))
+                            .show(ui, |ui| {
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(245.0);
+                                        ui.label(
+                                            RichText::new("NỘI DUNG MÀN HÌNH")
+                                                .small()
+                                                .strong()
+                                                .color(cyan),
+                                        );
+                                        egui::ComboBox::from_id_salt("lcd-effect-lconnect")
+                                            .selected_text(&self.lcd_effect)
+                                            .width(210.0)
+                                            .show_ui(ui, |ui| {
+                                                for name in [
+                                                    "Neon Orbit",
+                                                    "Pulse Rings",
+                                                    "Aurora",
+                                                    "Cyber Grid",
+                                                ] {
+                                                    ui.selectable_value(
+                                                        &mut self.lcd_effect,
+                                                        name.into(),
+                                                        name,
+                                                    );
+                                                }
+                                            });
+                                        ui.horizontal(|ui| {
+                                            if primary_button(ui, "Phát hiệu ứng").clicked() {
+                                                start_effect = Some(self.lcd_effect.clone());
+                                            }
+                                            if ui.button("Ảnh / GIF").clicked() {
+                                                pick_media = true;
+                                            }
+                                        });
+                                        if ui.button("■ Dừng nội dung động").clicked() {
+                                            crate::lian_lcd::stop_animation();
+                                            self.lcd_note = "Đã dừng nội dung động".into();
+                                        }
+                                    });
+                                    ui.separator();
+                                    ui.vertical(|ui| {
+                                        ui.set_width(290.0);
+                                        ui.label(
+                                            RichText::new("ĐIỀU CHỈNH")
+                                                .small()
+                                                .strong()
+                                                .color(cyan),
+                                        );
+                                        ui.add(
+                                            egui::Slider::new(&mut self.lcd_speed, 1..=100)
+                                                .text("Tốc độ"),
+                                        );
+                                        ui.add(
+                                            egui::Slider::new(&mut self.lcd_brightness, 0..=100)
+                                                .text("Độ sáng"),
+                                        );
+                                        ui.horizontal(|ui| {
+                                            ui.label("Xoay");
+                                            for (value, label) in
+                                                [(0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")]
+                                            {
+                                                ui.selectable_value(
+                                                    &mut self.lcd_rotation,
+                                                    value,
+                                                    label,
+                                                );
+                                            }
+                                        });
+                                        if ui.button("Áp dụng thiết lập màn hình").clicked()
+                                        {
+                                            apply_display = true;
+                                        }
+                                    });
+                                });
+                                if self.lcd_job.is_some() {
+                                    ui.spinner();
+                                }
+                                if !self.lcd_note.is_empty() {
+                                    ui.label(RichText::new(&self.lcd_note).small().color(
+                                        if self.lcd_note.starts_with("Lỗi") {
+                                            BAD
+                                        } else {
+                                            GOOD
+                                        },
+                                    ));
+                                }
+                            });
+                    });
+                });
+            });
+
+        let target = crate::lian_lcd::LCDS
+            .get(self.lcd_selected)
+            .map(|v| v.0.to_owned());
+        if let Some(effect) = start_effect {
+            let speed = self.lcd_speed;
+            self.start_lcd_job("Đang dựng hiệu ứng LCD…", move || {
+                crate::lian_lcd::play_effect(target, effect, speed)
+            });
+        } else if pick_media {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Ảnh / GIF", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
+                .pick_file()
+            {
+                let speed = self.lcd_speed;
+                let is_gif = path
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|v| v.eq_ignore_ascii_case("gif"));
+                if is_gif {
+                    self.start_lcd_job("Đang tối ưu GIF…", move || {
+                        crate::lian_lcd::play_gif(target, path, speed)
+                    });
+                } else {
+                    self.start_lcd_job("Đang gửi ảnh…", move || {
+                        crate::lian_lcd::apply_image(target.as_deref(), &path)
+                    });
+                }
+            }
+        } else if apply_display {
+            let brightness = self.lcd_brightness;
+            let rotation = self.lcd_rotation;
+            self.start_lcd_job("Đang áp dụng thiết lập…", move || {
+                crate::lian_lcd::configure(target.as_deref(), brightness, rotation)
+            });
+        }
+    }
+
+    #[allow(dead_code)]
+    fn lcd_page_legacy(&mut self, ui: &mut egui::Ui) {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
