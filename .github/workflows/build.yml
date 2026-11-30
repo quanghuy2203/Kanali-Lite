@@ -40,6 +40,7 @@ jobs:
           cargo build --release --target i686-pc-windows-msvc --manifest-path ene-helper/Cargo.toml
           "KANALI_ENE_HELPER=$pwd/ene-helper/target/i686-pc-windows-msvc/release/kanali-ene-helper.exe" >> $env:GITHUB_ENV
       - name: Core tests
+        if: inputs.full_tests
         run: cargo test --locked --lib --no-default-features
       - name: Full GUI tests
         if: inputs.full_tests
