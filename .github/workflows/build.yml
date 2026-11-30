@@ -26,6 +26,9 @@ jobs:
           targets: i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
+          # Bump when Cargo profiles change so an older exact-key cache does
+          # not prevent the newly compiled debug/release artifacts being saved.
+          shared-key: optimized-v1
           workspaces: |
             . -> target
             ene-helper -> ene-helper/target
