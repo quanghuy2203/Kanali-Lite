@@ -133,7 +133,9 @@ fn service_running(name: &str) -> bool {
 
 pub fn scan_lighting() -> LightingInfo {
     let mut info = LightingInfo {
-        openrgb_available: crate::zotac_direct::available(),
+        // Do not initialize NVAPI while polling status. Enumerating the GPU
+        // periodically can introduce a visible frametime spike in games.
+        openrgb_available: false,
         ..Default::default()
     };
     info.lconnect_running =
@@ -165,9 +167,11 @@ pub fn scan_lighting() -> LightingInfo {
                     .unwrap_or_default();
             }
             if let Ok(rows) = db.raw_query::<PnpEntity>("SELECT DeviceID FROM Win32_PnPEntity") {
-                info.lian_wireless = rows.into_iter().filter_map(|r| r.device_id).any(|id| {
-                    id.to_ascii_uppercase().contains("VID_0416&PID_8040")
-                });
+                for id in rows.into_iter().filter_map(|r| r.device_id) {
+                    let id = id.to_ascii_uppercase();
+                    info.lian_wireless |= id.contains("VID_0416&PID_8040");
+                    info.openrgb_available |= id.contains("VEN_10DE&DEV_2782&SUBSYS_169619DA");
+                }
             }
         }
     }
@@ -332,7 +336,8 @@ fn ene_ram_apply(effect: &str, color: &str) -> Result<(), String> {
     use std::io::Write;
     if ENE_HELPER.is_empty() { return Err("bản build không chứa ENE helper".into()); }
     let dll = std::path::Path::new(r"C:\Program Files\ENE\Aac_ENE_DRAM_RGB_AIO\x86\MsIo32_ENE.dll");
-    if !dll.is_file() { return Err("không tìm thấy driver ENE chính hãng".into()); }
+    if !dll.is_file() { install_ene_driver()?; }
+    if !dll.is_file() { return Err("driver ENE chính hãng chưa được cài đặt".into()); }
     let tools = kanali_rs::config::data_dir().join("tools");
     std::fs::create_dir_all(&tools).map_err(|e| e.to_string())?;
     let helper = tools.join("kanali-ene-helper.exe");
@@ -352,6 +357,65 @@ fn ene_ram_apply(effect: &str, color: &str) -> Result<(), String> {
     if output.status.success() { Ok(()) } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_string().if_empty("ENE helper không xác nhận lệnh"))
     }
+}
+
+fn install_ene_driver() -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, Write};
+    const URL: &str = "https://www-oss.lexar.com/lexar/files/2024-05-29/24b39fd7c65c43beb74b31433ab2858b.zip";
+    const SHA256: &str = "8444eaafd7b67987c45600b6d2bd1bc1f3190ca5c627bea7d4ff1f3f7ea10730";
+    let response = ureq::get(URL).timeout(std::time::Duration::from_secs(120)).call()
+        .map_err(|e| format!("không tải được driver RAM chính thức từ Lexar: {e}"))?;
+    let mut archive = tempfile::tempfile().map_err(|e| e.to_string())?;
+    let mut reader = response.into_reader().take(16 * 1024 * 1024);
+    let mut hash = Sha256::new();
+    let mut size = 0usize;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        size += n;
+        archive.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+        hash.update(&buffer[..n]);
+    }
+    if size == 0 || format!("{:x}", hash.finalize()) != SHA256 {
+        return Err("gói driver Lexar sai SHA-256 hoặc tải chưa đủ".into());
+    }
+    archive.rewind().map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(archive).map_err(|e| e.to_string())?;
+    let name = zip.file_names().find(|n| n.to_ascii_lowercase().ends_with(".exe"))
+        .ok_or("gói Lexar không chứa bộ cài")?.to_owned();
+    let mut entry = zip.by_name(&name).map_err(|e| e.to_string())?;
+    let mut setup = tempfile::Builder::new().suffix(".exe").tempfile()
+        .map_err(|e| e.to_string())?;
+    std::io::copy(&mut entry, &mut setup).map_err(|e| e.to_string())?;
+    setup.flush().map_err(|e| e.to_string())?;
+    let status = Command::new(setup.path())
+        .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"])
+        .creation_flags(HIDDEN).status().map_err(|e| e.to_string())?;
+    if !status.success() { return Err(format!("bộ cài Lexar trả về mã {status}")); }
+
+    // The official package wraps the signed ENE driver in a separate setup.
+    // Preserve that component, remove the Lexar GUI, then install only ENE so
+    // Kanali remains the sole lighting application.
+    let aac_source = std::path::Path::new(r"C:\Program Files (x86)\Lexar RGB Sync\Aac\AacSetupAIO.exe");
+    let uninstaller = std::path::Path::new(r"C:\Program Files (x86)\Lexar RGB Sync\unins000.exe");
+    if !aac_source.is_file() || !uninstaller.is_file() {
+        return Err("bộ cài Lexar thiếu thành phần ENE độc lập".into());
+    }
+    let mut aac = tempfile::Builder::new().suffix(".exe").tempfile().map_err(|e| e.to_string())?;
+    std::io::copy(&mut std::fs::File::open(aac_source).map_err(|e| e.to_string())?, &mut aac)
+        .map_err(|e| e.to_string())?;
+    aac.flush().map_err(|e| e.to_string())?;
+    let _ = Command::new("taskkill.exe").args(["/IM", "Gaming.exe", "/F"])
+        .creation_flags(HIDDEN).output();
+    let removed = Command::new(uninstaller)
+        .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+        .creation_flags(HIDDEN).status().map_err(|e| e.to_string())?;
+    if !removed.success() { return Err(format!("không gỡ được giao diện Lexar ({removed})")); }
+    let installed = Command::new(aac.path()).arg("-install")
+        .creation_flags(HIDDEN).status().map_err(|e| e.to_string())?;
+    if installed.success() { Ok(()) } else { Err(format!("bộ cài ENE trả về mã {installed}")) }
 }
 
 fn lexar_ram_apply_confirmed(effect: &str, color: &str) -> Result<(), String> {

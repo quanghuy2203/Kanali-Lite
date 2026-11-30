@@ -153,10 +153,6 @@ fn status(value: NvStatus, operation: &str) -> Result<(), String> {
     }
 }
 
-pub fn available() -> bool {
-    NvApi::load().and_then(|api| api.zotac_gpu()).is_ok()
-}
-
 pub fn apply(effect: &str, color: &str, speed: u8, brightness: u8) -> Result<(), String> {
     let rgb = u32::from_str_radix(color, 16).map_err(|_| "Màu GPU không hợp lệ")?;
     let api = NvApi::load()?;
