@@ -64,39 +64,89 @@ fn effective_repo(cfg: &Config) -> String {
     }
 }
 
-fn remember_ram_lighting(action: &str) {
+fn lighting_updates(action: &str) -> Vec<(&'static str, String)> {
     let fields: Vec<&str> = action.split('|').collect();
-    if fields.len() != 4 || !matches!(fields[1], "ram" | "all") {
-        return;
-    }
+    if !matches!(fields.len(), 4 | 6) || fields.first() != Some(&"lighting") { return Vec::new(); }
+    let value = format!("{}|{}|{}|{}", fields[2], fields[3], fields.get(4).unwrap_or(&"50"), fields.get(5).unwrap_or(&"100"));
+    let targets: &[&str] = match fields[1] {
+        "ram" => &["ram"], "gpu" => &["gpu"], "fans" => &["fans"], "strimer" => &["strimer"],
+        "lian" => &["fans", "strimer"], "all" => &["ram", "gpu"],
+        "everything" => &["ram", "gpu", "fans", "strimer"], _ => &[],
+    };
+    targets.iter().map(|target| (*target, value.clone())).collect()
+}
+
+fn remember_lighting(action: &str) {
+    let updates = lighting_updates(action);
+    if updates.is_empty() { return; }
     let mut cfg = load_cfg();
-    cfg.ram_lighting = format!("{}|{}", fields[2], fields[3]);
+    for (target, value) in updates {
+        match target {
+            "ram" => cfg.ram_lighting = value,
+            "gpu" => cfg.gpu_lighting = value,
+            "fans" => cfg.fans_lighting = value,
+            "strimer" => cfg.strimer_lighting = value,
+            _ => (),
+        }
+    }
     let _ = config::save(&config::config_path(), &cfg);
 }
 
-fn restore_ram_lighting(sh: &Arc<Shared>, monitor: &mut crate::system::Monitor) {
-    let saved = load_cfg().ram_lighting;
-    let Some((effect, color)) = saved.split_once('|') else { return; };
-    if !matches!(effect, "off" | "static" | "breathing" | "rainbow")
-        || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return;
+fn restored_action(target: &str, saved: &str) -> Option<String> {
+    let values: Vec<&str> = saved.split('|').collect();
+    if values.len() == 2 {
+        return Some(format!("lighting|{target}|{}|{}|50|100", values[0], values[1]));
     }
-    // At logon the signed ENE driver can appear slightly after Kanali. Retry
-    // the remembered command instead of accepting the DIMM firmware default.
+    (values.len() == 4).then(|| format!("lighting|{target}|{saved}"))
+}
+
+fn restore_lighting(sh: &Arc<Shared>, monitor: &mut crate::system::Monitor) {
+    let cfg = load_cfg();
+    let mut pending: Vec<(String, String)> = [
+        ("gpu", cfg.gpu_lighting.as_str()),
+        ("ram", cfg.ram_lighting.as_str()),
+        ("fans", cfg.fans_lighting.as_str()),
+        ("strimer", cfg.strimer_lighting.as_str()),
+    ].into_iter().filter_map(|(target, saved)| restored_action(target, saved).map(|a| (target.into(), a))).collect();
+    if pending.is_empty() { return; }
+    // Drivers and the L-Wireless transmitter can appear shortly after logon.
     thread::sleep(Duration::from_secs(3));
-    let action = format!("lighting|ram|{effect}|{color}");
-    let mut result = Err("ENE chưa sẵn sàng".to_string());
-    for attempt in 0..3 {
-        result = crate::system::apply_lighting(&action);
-        if result.is_ok() { break; }
-        if attempt < 2 { thread::sleep(Duration::from_secs(2)); }
+    let mut errors = Vec::new();
+    for attempt in 0..4 {
+        errors.clear();
+        pending.retain(|(target, action)| match crate::system::apply_lighting(action) {
+            Ok(_) => false,
+            Err(e) => { errors.push(format!("{target}: {e}")); true }
+        });
+        if pending.is_empty() { break; }
+        if attempt < 3 { thread::sleep(Duration::from_secs(2)); }
     }
     monitor.refresh_lighting();
-    monitor.lighting.message = result
-        .map(|_| "Đã khôi phục trạng thái RAM sau khi khởi động Windows".into())
-        .unwrap_or_else(|e| format!("Không khôi phục được trạng thái RAM: {e}"));
+    monitor.lighting.message = if pending.is_empty() {
+        "Đã khôi phục toàn bộ trạng thái LED sau khi khởi động Windows".into()
+    } else { format!("Chưa khôi phục được: {}", errors.join("; ")) };
     let lighting = monitor.lighting.clone();
     sh.with(|s| s.lighting = lighting);
+}
+
+#[cfg(test)]
+mod lighting_restore_tests {
+    use super::{lighting_updates, restored_action};
+
+    #[test]
+    fn synchronized_action_is_saved_for_every_controller() {
+        let updates = lighting_updates("lighting|everything|rainbow|00FFFF|72|80");
+        assert_eq!(updates.iter().map(|v| v.0).collect::<Vec<_>>(), ["ram", "gpu", "fans", "strimer"]);
+        assert!(updates.iter().all(|v| v.1 == "rainbow|00FFFF|72|80"));
+    }
+
+    #[test]
+    fn legacy_ram_state_gets_speed_and_brightness_defaults() {
+        assert_eq!(
+            restored_action("ram", "off|FF0000").as_deref(),
+            Some("lighting|ram|off|FF0000|50|100")
+        );
+    }
 }
 
 // ---------------- kết nối màn hình ----------------
@@ -279,7 +329,7 @@ fn control(sh: Arc<Shared>) {
     let mut last_pub = Instant::now();
     let mut last_lighting = Instant::now() - Duration::from_secs(30);
     let mut monitor = crate::system::Monitor::new();
-    restore_ram_lighting(&sh, &mut monitor);
+    restore_lighting(&sh, &mut monitor);
     loop {
         // Lighting commands should feel immediate; the old 500 ms poll added
         // visible latency before either hardware bridge even started working.
@@ -319,7 +369,7 @@ fn control(sh: Arc<Shared>) {
             }
             Some(action) if action.starts_with("lighting|") => {
                 let result = crate::system::apply_lighting(action);
-                if result.is_ok() { remember_ram_lighting(action); }
+                if result.is_ok() { remember_lighting(action); }
                 monitor.refresh_lighting();
                 monitor.lighting.message =
                     result.unwrap_or_else(|e| format!("Không áp dụng được hiệu ứng: {e}"));

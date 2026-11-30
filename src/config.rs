@@ -70,8 +70,12 @@ pub struct Config {
     pub level: u64,
     pub autostart: bool,
     pub check_updates: bool,
-    /// Hiệu ứng RAM cuối cùng dạng "effect|RRGGBB"; được áp lại sau khi Windows khởi động.
+    /// Hiệu ứng RAM cuối cùng; định dạng cũ 2 trường vẫn được tự động chuyển đổi.
     pub ram_lighting: String,
+    /// Trạng thái cuối của từng controller, gồm effect|RRGGBB|speed|brightness.
+    pub gpu_lighting: String,
+    pub fans_lighting: String,
+    pub strimer_lighting: String,
     /// Kho GitHub dạng "owner/repo". Để trống thì dùng giá trị gắn lúc build.
     pub repo: String,
 }
@@ -87,6 +91,9 @@ impl Default for Config {
             autostart: false,
             check_updates: true,
             ram_lighting: String::new(),
+            gpu_lighting: String::new(),
+            fans_lighting: String::new(),
+            strimer_lighting: String::new(),
             repo: String::new(),
         }
     }
