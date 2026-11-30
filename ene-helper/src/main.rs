@@ -175,7 +175,11 @@ impl Ene {
                     _ => return Err("Hiệu ứng ENE không hợp lệ".into()),
                 };
                 self.write_reg(addr, 0x8021, id)?;
-                let hw_speed = 4 - ((speed.clamp(1, 100) - 1) * 4 / 99);
+                // ENE exposes only five speed steps. Quantize the same common
+                // logarithmic cycle duration used by GPU and L-Wireless.
+                let normalized = (speed.clamp(1, 100) - 1) as f32 / 99.0;
+                let period_ms = 8000.0 * (800.0_f32 / 8000.0).powf(normalized);
+                let hw_speed = ((period_ms - 800.0) * 4.0 / 7200.0).round().clamp(0.0, 4.0) as u8;
                 self.write_reg(addr, 0x8022, hw_speed)?;
                 self.write_reg(addr, 0x8023, 0)?;
             }

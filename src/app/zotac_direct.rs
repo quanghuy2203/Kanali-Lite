@@ -187,7 +187,14 @@ pub fn apply(effect: &str, color: &str, speed: u8, brightness: u8) -> Result<(),
     // the same configuration for both idle and loaded GPU states.
     let mut on = command(true, 0, 0, [0, 0, 0], 0, 0);
     api.write(gpu, &mut on)?;
-    let hw_speed = 1 + ((100 - speed.clamp(1, 100)) as u16 * 99 / 99) as u8;
+    // Match the common logarithmic 8.0 s -> 0.8 s cycle used by L-Wireless.
+    // Zotac uses 1 as fastest and 100 as slowest, so translate the requested
+    // cycle duration instead of passing the UI percentage through directly.
+    let normalized = (speed.clamp(1, 100) - 1) as f32 / 99.0;
+    let period_ms = 8000.0 * (800.0_f32 / 8000.0).powf(normalized);
+    let hw_speed = (1.0 + (period_ms - 800.0) * 99.0 / 7200.0)
+        .round()
+        .clamp(1.0, 100.0) as u8;
     for active in [0, 1] {
         let mut packet = command(true, mode, active, rgb, hw_speed, brightness.min(100));
         // Keep the optional external circuit disabled; this Trinity has only

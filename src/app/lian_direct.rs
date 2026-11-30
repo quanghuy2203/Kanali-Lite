@@ -119,7 +119,10 @@ fn interface_path(vid_pid: &str) -> Result<String, String> {
 }
 
 fn open_usb(vid_pid: &str) -> Result<Tx, String> {
-    let path: Vec<u16> = interface_path(vid_pid)?.encode_utf16().chain(Some(0)).collect();
+    let path: Vec<u16> = interface_path(vid_pid)?
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
     unsafe {
         let file = CreateFileW(
             PCWSTR(path.as_ptr()),
@@ -140,8 +143,9 @@ fn open_usb(vid_pid: &str) -> Result<Tx, String> {
     }
 }
 
-fn open_tx() -> Result<Tx, String> { open_usb(TX_VID_PID) }
-
+fn open_tx() -> Result<Tx, String> {
+    open_usb(TX_VID_PID)
+}
 
 impl Tx {
     fn write(&self, packet: &[u8; 64]) -> Result<(), String> {
@@ -235,19 +239,29 @@ fn scale(rgb: [u8; 3], level: f32) -> [u8; 3] {
     ]
 }
 
-fn render(effect: &str, leds: u8, color: [u8; 3], speed: u8, brightness: u8) -> Result<(Vec<u8>, u16, u16), String> {
-    let (frame_count, interval_ticks) = match effect {
-        "static" | "off" => (1usize, 55u16),
-        "breathing" | "breathing_rainbow" => (32, 80),
-        "rainbow" | "comet_rainbow" => (36, 70),
-        "cycle" => (36, 70),
-        "wave" => (36, 60),
-        "comet" => (36, 55),
-        "strobe" => (12, 90),
+fn render(
+    effect: &str,
+    leds: u8,
+    color: [u8; 3],
+    speed: u8,
+    brightness: u8,
+) -> Result<(Vec<u8>, u16, u16), String> {
+    let frame_count = match effect {
+        "static" | "off" => 1usize,
+        "breathing" | "breathing_rainbow" => 32,
+        "rainbow" | "comet_rainbow" | "cycle" | "wave" | "comet" => 36,
+        "strobe" => 12,
         _ => return Err("Hiệu ứng L-Wireless không hợp lệ".into()),
     };
-    let speed_factor = 1.8 - (speed.clamp(1, 100) as f32 - 1.0) * (1.4 / 99.0);
-    let interval_ticks = ((interval_ticks as f32 * speed_factor).round() as u16).max(12);
+    // The UI speed represents one complete animation cycle, not a native
+    // controller value. Use the same 8.0 s -> 0.8 s curve as the ENE and
+    // Zotac adapters, then derive L-Wireless' per-frame interval from it.
+    // This also keeps different Lian effects at the same perceived speed.
+    let normalized = (speed.clamp(1, 100) - 1) as f32 / 99.0;
+    let period_ms = 8000.0 * (800.0_f32 / 8000.0).powf(normalized);
+    let interval_ticks = (period_ms / frame_count as f32)
+        .round()
+        .clamp(12.0, u16::MAX as f32) as u16;
     let brightness = brightness.min(100) as f32 / 100.0;
     let color = scale(color, brightness);
     let mut raw = Vec::with_capacity(frame_count * leds as usize * 3);
@@ -259,11 +273,22 @@ fn render(effect: &str, leds: u8, color: [u8; 3], speed: u8, brightness: u8) -> 
                 "static" => color,
                 "off" => [0, 0, 0],
                 "breathing" => scale(color, 0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos())),
-                "breathing_rainbow" => scale(hsv(position + phase, 1.0, 1.0), brightness * (0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos()))),
+                "breathing_rainbow" => scale(
+                    hsv(position + phase, 1.0, 1.0),
+                    brightness * (0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos())),
+                ),
                 "rainbow" => scale(hsv(position + phase, 1.0, 1.0), brightness),
                 "comet_rainbow" => {
                     let distance = (position - phase).rem_euclid(1.0);
-                    scale(hsv(position + phase, 1.0, 1.0), brightness * if distance < 0.22 { (1.0 - distance / 0.22).powf(1.7) } else { 0.015 })
+                    scale(
+                        hsv(position + phase, 1.0, 1.0),
+                        brightness
+                            * if distance < 0.22 {
+                                (1.0 - distance / 0.22).powf(1.7)
+                            } else {
+                                0.015
+                            },
+                    )
                 }
                 "cycle" => scale(hsv(phase, 1.0, 1.0), brightness),
                 "wave" => scale(
@@ -311,11 +336,21 @@ fn effect_id(compressed: &[u8], frames: u16, leds: u8, interval: u16) -> [u8; 4]
 }
 
 fn next_nonce() -> u32 {
-    let clock = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos();
+    let clock = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .subsec_nanos();
     clock ^ EFFECT_SEQUENCE.fetch_add(1, Ordering::Relaxed)
 }
 
-fn prepare(group: Group, effect: &str, rgb: [u8; 3], speed: u8, brightness: u8, nonce: u32) -> Result<Upload, String> {
+fn prepare(
+    group: Group,
+    effect: &str,
+    rgb: [u8; 3],
+    speed: u8,
+    brightness: u8,
+    nonce: u32,
+) -> Result<Upload, String> {
     let (compressed, frames, interval_ticks) = render(effect, group.leds, rgb, speed, brightness)?;
     let hash = u32::from_be_bytes(effect_id(&compressed, frames, group.leds, interval_ticks));
     let mut id = (hash ^ nonce).to_be_bytes();
@@ -348,10 +383,14 @@ fn send_uploads(tx: &Tx, uploads: &[Upload]) -> Result<(), String> {
     // receiver displaying its previous frame.
     let count = uploads.iter().map(Upload::packet_count).max().unwrap_or(1);
     for index in 1..count {
-        for upload in uploads {
-            if index + 1 < upload.packet_count() {
-                tx.rf(upload.group.rx, &upload.packet(index))?;
-                thread::sleep(Duration::from_millis(3));
+        // Duplicate data while it is still only staged. A lost RF packet can
+        // then be recovered without restarting a running animation later.
+        for _ in 0..2 {
+            for upload in uploads {
+                if index + 1 < upload.packet_count() {
+                    tx.rf(upload.group.rx, &upload.packet(index))?;
+                    thread::sleep(Duration::from_millis(2));
+                }
             }
         }
     }
@@ -359,10 +398,15 @@ fn send_uploads(tx: &Tx, uploads: &[Upload]) -> Result<(), String> {
     // packets as one tight burst so five independently sized devices switch on
     // the same button press and begin at the same animation frame.
     thread::sleep(Duration::from_millis(15));
-    for upload in uploads {
-        let last = upload.packet_count() - 1;
-        if last > 0 {
-            tx.rf(upload.group.rx, &upload.packet(last))?;
+    for round in 0..2 {
+        for upload in uploads {
+            let last = upload.packet_count() - 1;
+            if last > 0 {
+                tx.rf(upload.group.rx, &upload.packet(last))?;
+            }
+        }
+        if round == 0 {
+            thread::sleep(Duration::from_millis(4));
         }
     }
     Ok(())
@@ -400,18 +444,47 @@ fn save_controller_state(tx: &Tx) -> Result<(), String> {
     Ok(())
 }
 
-pub fn apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8) -> Result<String, String> {
+pub fn apply(
+    target: &str,
+    effect: &str,
+    color: &str,
+    speed: u8,
+    brightness: u8,
+) -> Result<String, String> {
     apply_inner(target, effect, color, speed, brightness, None)
 }
 
-pub fn apply_synchronized(target: &str, effect: &str, color: &str, speed: u8, brightness: u8, ready: &std::sync::Barrier) -> Result<String, String> {
+pub fn apply_synchronized(
+    target: &str,
+    effect: &str,
+    color: &str,
+    speed: u8,
+    brightness: u8,
+    ready: &std::sync::Barrier,
+) -> Result<String, String> {
     apply_inner(target, effect, color, speed, brightness, Some(ready))
 }
 
-fn apply_inner(target: &str, effect: &str, color: &str, speed: u8, brightness: u8, ready: Option<&std::sync::Barrier>) -> Result<String, String> {
+fn apply_inner(
+    target: &str,
+    effect: &str,
+    color: &str,
+    speed: u8,
+    brightness: u8,
+    ready: Option<&std::sync::Barrier>,
+) -> Result<String, String> {
     if !matches!(
         effect,
-        "static" | "off" | "breathing" | "rainbow" | "cycle" | "wave" | "comet" | "strobe" | "breathing_rainbow" | "comet_rainbow"
+        "static"
+            | "off"
+            | "breathing"
+            | "rainbow"
+            | "cycle"
+            | "wave"
+            | "comet"
+            | "strobe"
+            | "breathing_rainbow"
+            | "comet_rainbow"
     ) {
         return Err("Hiệu ứng L-Wireless không được hỗ trợ".into());
     }
@@ -443,23 +516,22 @@ fn apply_inner(target: &str, effect: &str, color: &str, speed: u8, brightness: u
         return Err("Nhóm L-Wireless không hợp lệ".into());
     }
     let nonce = next_nonce();
-    let uploads = groups.iter().copied()
+    let uploads = groups
+        .iter()
+        .copied()
         .map(|group| prepare(group, effect, rgb, speed, brightness, nonce))
         .collect::<Result<Vec<_>, _>>()?;
     // For full-system sync, stage the comparatively large wireless animation
     // first. Release RAM and GPU exactly when its first complete frame set has
     // reached every receiver instead of letting them run ahead while uploading.
     let first_upload = send_uploads(&tx, &uploads);
-    if let Some(gate) = ready { gate.wait(); }
-    first_upload?;
-    // Receiver firmware may still be committing the previous cycle. Re-send
-    // the exact same id after it has settled: groups that already applied it
-    // ignore the duplicate, while a group that missed a radio chunk completes
-    // without requiring another button press.
-    for delay in [320u64, 620] {
-        thread::sleep(Duration::from_millis(delay));
-        send_uploads(&tx, &uploads)?;
+    if let Some(gate) = ready {
+        gate.wait();
     }
+    first_upload?;
+    // All redundancy is sent before the commit point. Do not upload again
+    // after animation start: doing so made individual receivers pause/restart
+    // at 320 ms and 940 ms and looked like a frozen LED group.
     save_controller_state(&tx)?;
     Ok(format!(
         "Đã tải hiệu ứng {effect} trực tiếp vào L-Wireless · các nhóm chạy đồng bộ"
@@ -483,7 +555,8 @@ mod tests {
                 "breathing_rainbow",
                 "comet_rainbow",
             ] {
-                let (data, frames, _) = super::render(effect, leds, [0x11, 0x88, 0xee], 50, 100).unwrap();
+                let (data, frames, _) =
+                    super::render(effect, leds, [0x11, 0x88, 0xee], 50, 100).unwrap();
                 assert!(
                     !data.is_empty() && data.len() <= super::MAX_COMPRESSED,
                     "{effect}/{leds}: {}",
@@ -527,7 +600,6 @@ mod tests {
             super::apply(target, "static", color, 50, 70)
                 .unwrap_or_else(|error| panic!("{target} failed: {error}"));
         }
-        super::apply("lian", "cycle", "00FFFF", 60, 80)
-            .expect("failed to restore a common effect");
+        super::apply("lian", "cycle", "00FFFF", 60, 80).expect("failed to restore a common effect");
     }
 }

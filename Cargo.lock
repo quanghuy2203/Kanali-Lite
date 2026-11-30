@@ -1843,7 +1843,7 @@ dependencies = [
 
 [[package]]
 name = "kanali-rs"
-version = "0.2.69"
+version = "0.2.70"
 dependencies = [
  "cc",
  "eframe",
