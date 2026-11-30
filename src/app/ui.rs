@@ -197,19 +197,42 @@ fn effect_code(label: &str) -> &'static str {
     }
 }
 
-fn lian_lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize, speed: &mut u8, brightness: &mut u8) {
+fn lian_lighting_controls(
+    ui: &mut egui::Ui,
+    effect: &mut String,
+    color: &mut usize,
+    speed: &mut u8,
+    brightness: &mut u8,
+) {
     egui::ComboBox::from_id_salt(ui.next_auto_id())
-        .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
-            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Chuyển màu", "Sóng màu", "Sao băng", "Chớp"] {
+        .selected_text(effect.as_str())
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for name in [
+                "Tắt",
+                "Tĩnh",
+                "Nhịp thở",
+                "Cầu vồng",
+                "Chuyển màu",
+                "Sóng màu",
+                "Sao băng",
+                "Chớp",
+            ] {
                 ui.selectable_value(effect, name.into(), name);
             }
         });
     ui.horizontal(|ui| {
         for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
-            let button = egui::Button::new("").fill(*shade)
-                .stroke(Stroke::new(if *color == i { 3.0_f32 } else { 1.0_f32 }, if *color == i { Color32::WHITE } else { BORDER }))
+            let button = egui::Button::new("")
+                .fill(*shade)
+                .stroke(Stroke::new(
+                    if *color == i { 3.0_f32 } else { 1.0_f32 },
+                    if *color == i { Color32::WHITE } else { BORDER },
+                ))
                 .min_size(vec2(30.0, 28.0));
-            if ui.add(button).clicked() { *color = i; }
+            if ui.add(button).clicked() {
+                *color = i;
+            }
         }
     });
     ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng"));
@@ -229,9 +252,14 @@ fn lighting_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) 
         for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
             let button = egui::Button::new("")
                 .fill(*shade)
-                .stroke(Stroke::new(if *color == i { 3.0_f32 } else { 1.0_f32 }, if *color == i { Color32::WHITE } else { BORDER }))
+                .stroke(Stroke::new(
+                    if *color == i { 3.0_f32 } else { 1.0_f32 },
+                    if *color == i { Color32::WHITE } else { BORDER },
+                ))
                 .min_size(vec2(30.0, 28.0));
-            if ui.add(button).clicked() { *color = i; }
+            if ui.add(button).clicked() {
+                *color = i;
+            }
         }
     });
 }
@@ -248,9 +276,18 @@ fn gpu_lighting_controls(
         .width(180.0)
         .show_ui(ui, |ui| {
             for name in [
-                "Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Nhấp nháy", "Chớp vùng",
-                "Màu ngẫu nhiên", "Trượt sáng", "Dải cầu vồng", "Đèn chạy",
-                "Giọt sáng", "Đường quang phổ",
+                "Tắt",
+                "Tĩnh",
+                "Nhịp thở",
+                "Cầu vồng",
+                "Nhấp nháy",
+                "Chớp vùng",
+                "Màu ngẫu nhiên",
+                "Trượt sáng",
+                "Dải cầu vồng",
+                "Đèn chạy",
+                "Giọt sáng",
+                "Đường quang phổ",
             ] {
                 ui.selectable_value(effect, name.into(), name);
             }
@@ -264,24 +301,52 @@ fn gpu_lighting_controls(
                     if *color == i { Color32::WHITE } else { BORDER },
                 ))
                 .min_size(vec2(30.0, 28.0));
-            if ui.add(button).clicked() { *color = i; }
+            if ui.add(button).clicked() {
+                *color = i;
+            }
         }
     });
     ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng GPU"));
     ui.add(egui::Slider::new(speed, 1..=100).text("Tốc độ GPU"));
 }
 
-fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize, speed: &mut u8, brightness: &mut u8) {
+fn synchronized_controls(
+    ui: &mut egui::Ui,
+    effect: &mut String,
+    color: &mut usize,
+    speed: &mut u8,
+    brightness: &mut u8,
+) {
     egui::ComboBox::from_id_salt(ui.next_auto_id())
-        .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
-            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Chuyển màu", "Chớp", "Sao băng", "Cầu vồng thở", "Sao băng cầu vồng"] { ui.selectable_value(effect, name.into(), name); }
+        .selected_text(effect.as_str())
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for name in [
+                "Tắt",
+                "Tĩnh",
+                "Nhịp thở",
+                "Cầu vồng",
+                "Chuyển màu",
+                "Chớp",
+                "Sao băng",
+                "Cầu vồng thở",
+                "Sao băng cầu vồng",
+            ] {
+                ui.selectable_value(effect, name.into(), name);
+            }
         });
     ui.horizontal(|ui| {
         for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
-            let button = egui::Button::new("").fill(*shade)
-                .stroke(Stroke::new(if *color == i { 3.0_f32 } else { 1.0_f32 }, if *color == i { Color32::WHITE } else { BORDER }))
+            let button = egui::Button::new("")
+                .fill(*shade)
+                .stroke(Stroke::new(
+                    if *color == i { 3.0_f32 } else { 1.0_f32 },
+                    if *color == i { Color32::WHITE } else { BORDER },
+                ))
                 .min_size(vec2(30.0, 28.0));
-            if ui.add(button).clicked() { *color = i; }
+            if ui.add(button).clicked() {
+                *color = i;
+            }
         }
     });
     ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng chung"));
@@ -295,7 +360,10 @@ fn lighting_command(target: &str, effect: &str, color: usize) {
 
 fn advanced_lighting_command(target: &str, effect: &str, color: usize, speed: u8, brightness: u8) {
     let hex = RGB_PRESETS[color.min(RGB_PRESETS.len() - 1)].0;
-    config::send_command(&format!("lighting|{target}|{}|{hex}|{speed}|{brightness}", effect_code(effect)));
+    config::send_command(&format!(
+        "lighting|{target}|{}|{hex}|{speed}|{brightness}",
+        effect_code(effect)
+    ));
 }
 
 fn info_row(ui: &mut egui::Ui, key: &str, value: &str) {
@@ -338,16 +406,42 @@ fn ring_gauge(ui: &mut egui::Ui, label: &str, value: f32, color: Color32, detail
     let sweep = std::f32::consts::PI * 1.5;
     let arc = |fraction: f32| -> Vec<egui::Pos2> {
         let steps = (42.0 * fraction.max(0.05)).ceil() as usize;
-        (0..=steps).map(|i| {
-            let angle = start + sweep * fraction * i as f32 / steps as f32;
-            center + vec2(angle.cos(), angle.sin()) * radius
-        }).collect()
+        (0..=steps)
+            .map(|i| {
+                let angle = start + sweep * fraction * i as f32 / steps as f32;
+                center + vec2(angle.cos(), angle.sin()) * radius
+            })
+            .collect()
     };
-    ui.painter().add(egui::Shape::line(arc(1.0), Stroke::new(7.0_f32, Color32::from_rgb(39, 47, 59))));
-    ui.painter().add(egui::Shape::line(arc(value.clamp(0.0, 1.0)), Stroke::new(7.0_f32, color)));
-    ui.painter().text(center, egui::Align2::CENTER_CENTER, format!("{:.0}%", value * 100.0), egui::FontId::proportional(22.0), Color32::WHITE);
-    ui.painter().text(egui::pos2(center.x, rect.top() + 8.0), egui::Align2::CENTER_TOP, label, egui::FontId::proportional(12.0), color);
-    ui.painter().text(egui::pos2(center.x, rect.bottom() - 5.0), egui::Align2::CENTER_BOTTOM, detail, egui::FontId::proportional(11.0), DIM);
+    ui.painter().add(egui::Shape::line(
+        arc(1.0),
+        Stroke::new(7.0_f32, Color32::from_rgb(39, 47, 59)),
+    ));
+    ui.painter().add(egui::Shape::line(
+        arc(value.clamp(0.0, 1.0)),
+        Stroke::new(7.0_f32, color),
+    ));
+    ui.painter().text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        format!("{:.0}%", value * 100.0),
+        egui::FontId::proportional(22.0),
+        Color32::WHITE,
+    );
+    ui.painter().text(
+        egui::pos2(center.x, rect.top() + 8.0),
+        egui::Align2::CENTER_TOP,
+        label,
+        egui::FontId::proportional(12.0),
+        color,
+    );
+    ui.painter().text(
+        egui::pos2(center.x, rect.bottom() - 5.0),
+        egui::Align2::CENTER_BOTTOM,
+        detail,
+        egui::FontId::proportional(11.0),
+        DIM,
+    );
 }
 
 fn file_of(path: &str) -> &str {
@@ -380,7 +474,11 @@ fn short(s: &str, max: usize) -> String {
 fn uptime_text(seconds: u64) -> String {
     let days = seconds / 86_400;
     let hours = (seconds % 86_400) / 3_600;
-    if days > 0 { format!("{days} ngày {hours} giờ") } else { format!("{hours} giờ {} phút", (seconds % 3_600) / 60) }
+    if days > 0 {
+        format!("{days} ngày {hours} giờ")
+    } else {
+        format!("{hours} giờ {} phút", (seconds % 3_600) / 60)
+    }
 }
 
 fn combo(ui: &mut egui::Ui, label: &str, cur: &mut String, files: &[String], extra: &str) -> bool {
@@ -417,6 +515,7 @@ enum Page {
 enum LightingSection {
     Computer,
     Fans,
+    Lcd,
     Strimer,
     Sync,
 }
@@ -484,6 +583,11 @@ struct App {
     fan_color: usize,
     fan_speed: u8,
     fan_brightness: u8,
+    lcd_selected: usize,
+    lcd_brightness: u8,
+    lcd_rotation: u8,
+    lcd_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    lcd_note: String,
     strimer_effect: String,
     strimer_color: usize,
     strimer_speed: u8,
@@ -548,6 +652,11 @@ impl App {
             fan_color: 0,
             fan_speed: 50,
             fan_brightness: 100,
+            lcd_selected: 0,
+            lcd_brightness: 100,
+            lcd_rotation: 0,
+            lcd_job: None,
+            lcd_note: String::new(),
             strimer_effect: "Tĩnh".into(),
             strimer_color: 0,
             strimer_speed: 50,
@@ -648,20 +757,45 @@ impl App {
         let painter = ui.painter().with_clip_rect(bounds);
         // Lightweight ambient telemetry field: deterministic particles and a
         // slow scan line, drawn only while Home is visible.
-        for (i, color) in [Color32::from_rgb(221, 245, 76), Color32::from_rgb(56, 189, 248), Color32::from_rgb(167, 139, 250)].into_iter().enumerate() {
+        for (i, color) in [
+            Color32::from_rgb(221, 245, 76),
+            Color32::from_rgb(56, 189, 248),
+            Color32::from_rgb(167, 139, 250),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let angle = time * (0.11 + i as f32 * 0.025) + i as f32 * 2.1;
-            let center = bounds.center() + vec2(angle.cos() * bounds.width() * 0.34, angle.sin() * bounds.height() * 0.28);
+            let center = bounds.center()
+                + vec2(
+                    angle.cos() * bounds.width() * 0.34,
+                    angle.sin() * bounds.height() * 0.28,
+                );
             painter.circle_filled(center, 75.0 + i as f32 * 24.0, color.gamma_multiply(0.018));
         }
         for i in 0..14 {
             let seed = i as f32 * 0.618_034;
-            let x = bounds.left() + ((seed + time * (0.008 + i as f32 * 0.0004)).fract()) * bounds.width();
+            let x = bounds.left()
+                + ((seed + time * (0.008 + i as f32 * 0.0004)).fract()) * bounds.width();
             let y = bounds.top() + ((seed * 1.73 + time * 0.012).fract()) * bounds.height();
-            painter.circle_filled(egui::pos2(x, y), 1.3 + (i % 3) as f32 * 0.5, ACCENT.gamma_multiply(0.08));
+            painter.circle_filled(
+                egui::pos2(x, y),
+                1.3 + (i % 3) as f32 * 0.5,
+                ACCENT.gamma_multiply(0.08),
+            );
         }
         let scan_y = bounds.top() + ((time * 0.055).fract()) * bounds.height();
-        painter.line_segment([egui::pos2(bounds.left(), scan_y), egui::pos2(bounds.right(), scan_y)], Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.055)));
-        let x = egui::lerp(hero.response.rect.left()..=hero.response.rect.right(), phase);
+        painter.line_segment(
+            [
+                egui::pos2(bounds.left(), scan_y),
+                egui::pos2(bounds.right(), scan_y),
+            ],
+            Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.055)),
+        );
+        let x = egui::lerp(
+            hero.response.rect.left()..=hero.response.rect.right(),
+            phase,
+        );
         ui.painter().circle_filled(
             egui::pos2(x, hero.response.rect.top() + 1.0),
             24.0,
@@ -690,7 +824,12 @@ impl App {
             .map(|i| i.resolution.as_str())
             .filter(|s| !s.is_empty())
             .unwrap_or("—");
-        let personal = self.state.files.iter().filter(|p| p.contains("/media/") || p.contains("/user/")).count();
+        let personal = self
+            .state
+            .files
+            .iter()
+            .filter(|p| p.contains("/media/") || p.contains("/user/"))
+            .count();
         let metrics = [
             (
                 "PANORAMA",
@@ -732,65 +871,183 @@ impl App {
         let t = &self.state.telemetry;
         card(ui, |ui| {
             title(ui, "Hiệu năng thời gian thực");
-            let vram_ratio = match t.gpu_memory_used_gb.zip(t.gpu_memory_total_gb) { Some((u, n)) if n > 0.0 => u / n, _ => 0.0 };
+            let vram_ratio = match t.gpu_memory_used_gb.zip(t.gpu_memory_total_gb) {
+                Some((u, n)) if n > 0.0 => u / n,
+                _ => 0.0,
+            };
             ui.columns(4, |cols| {
-                ring_gauge(&mut cols[0], "CPU", t.cpu as f32 / 100.0, Color32::from_rgb(56, 189, 248), "Tải bộ xử lý");
-                ring_gauge(&mut cols[1], "GPU", t.gpu as f32 / 100.0, Color32::from_rgb(167, 139, 250), &t.gpu_temp.map(|v| format!("{v}°C")).unwrap_or_else(|| "Đang đọc cảm biến".into()));
-                ring_gauge(&mut cols[2], "RAM", t.memory as f32 / 100.0, GOOD, &format!("{:.1} / {:.1} GB", t.memory_used_gb, t.memory_total_gb));
-                ring_gauge(&mut cols[3], "VRAM", vram_ratio, Color32::from_rgb(244, 114, 182), &match (t.gpu_memory_used_gb, t.gpu_memory_total_gb) { (Some(u), Some(n)) => format!("{u:.1} / {n:.1} GB"), _ => "Chưa có dữ liệu".into() });
+                ring_gauge(
+                    &mut cols[0],
+                    "CPU",
+                    t.cpu as f32 / 100.0,
+                    Color32::from_rgb(56, 189, 248),
+                    "Tải bộ xử lý",
+                );
+                ring_gauge(
+                    &mut cols[1],
+                    "GPU",
+                    t.gpu as f32 / 100.0,
+                    Color32::from_rgb(167, 139, 250),
+                    &t.gpu_temp
+                        .map(|v| format!("{v}°C"))
+                        .unwrap_or_else(|| "Đang đọc cảm biến".into()),
+                );
+                ring_gauge(
+                    &mut cols[2],
+                    "RAM",
+                    t.memory as f32 / 100.0,
+                    GOOD,
+                    &format!("{:.1} / {:.1} GB", t.memory_used_gb, t.memory_total_gb),
+                );
+                ring_gauge(
+                    &mut cols[3],
+                    "VRAM",
+                    vram_ratio,
+                    Color32::from_rgb(244, 114, 182),
+                    &match (t.gpu_memory_used_gb, t.gpu_memory_total_gb) {
+                        (Some(u), Some(n)) => format!("{u:.1} / {n:.1} GB"),
+                        _ => "Chưa có dữ liệu".into(),
+                    },
+                );
             });
             ui.add_space(8.0);
             ui.separator();
             ui.columns(4, |c| {
                 let values = [
-                    ("NHIỆT ĐỘ GPU", t.gpu_temp.map(|v| format!("{v}°C")).unwrap_or_else(|| "—".into())),
-                    ("XUNG GPU", t.gpu_clock_mhz.map(|v| format!("{v} MHz")).unwrap_or_else(|| "—".into())),
-                    ("CÔNG SUẤT", t.gpu_power_w.map(|v| format!("{v:.0} W")).unwrap_or_else(|| "—".into())),
-                    ("QUẠT GPU", t.gpu_fan.map(|v| format!("{v}%")).unwrap_or_else(|| "0% / passive".into())),
+                    (
+                        "NHIỆT ĐỘ GPU",
+                        t.gpu_temp
+                            .map(|v| format!("{v}°C"))
+                            .unwrap_or_else(|| "—".into()),
+                    ),
+                    (
+                        "XUNG GPU",
+                        t.gpu_clock_mhz
+                            .map(|v| format!("{v} MHz"))
+                            .unwrap_or_else(|| "—".into()),
+                    ),
+                    (
+                        "CÔNG SUẤT",
+                        t.gpu_power_w
+                            .map(|v| format!("{v:.0} W"))
+                            .unwrap_or_else(|| "—".into()),
+                    ),
+                    (
+                        "QUẠT GPU",
+                        t.gpu_fan
+                            .map(|v| format!("{v}%"))
+                            .unwrap_or_else(|| "0% / passive".into()),
+                    ),
                 ];
-                for (col, (label, value)) in c.iter_mut().zip(values) { col.label(RichText::new(label).small().color(DIM)); col.label(RichText::new(value).size(18.0).strong()); }
+                for (col, (label, value)) in c.iter_mut().zip(values) {
+                    col.label(RichText::new(label).small().color(DIM));
+                    col.label(RichText::new(value).size(18.0).strong());
+                }
             });
             ui.add_space(8.0);
             ui.columns(4, |c| {
                 let values = [
                     ("LUỒNG CPU", format!("{} threads", t.cpu_threads)),
                     ("RAM KHẢ DỤNG", format!("{:.1} GB", t.memory_available_gb)),
-                    ("XUNG VRAM", t.gpu_memory_clock_mhz.map(|v| format!("{v} MHz")).unwrap_or_else(|| "—".into())),
+                    (
+                        "XUNG VRAM",
+                        t.gpu_memory_clock_mhz
+                            .map(|v| format!("{v} MHz"))
+                            .unwrap_or_else(|| "—".into()),
+                    ),
                     ("THỜI GIAN HOẠT ĐỘNG", uptime_text(t.uptime_seconds)),
                 ];
-                for (col, (label, value)) in c.iter_mut().zip(values) { col.label(RichText::new(label).small().color(DIM)); col.label(RichText::new(value).size(16.0).strong()); }
+                for (col, (label, value)) in c.iter_mut().zip(values) {
+                    col.label(RichText::new(label).small().color(DIM));
+                    col.label(RichText::new(value).size(16.0).strong());
+                }
             });
-            ui.label(RichText::new("Cảm biến lấy mẫu mỗi 2 giây; hiệu ứng chỉ chạy khi mở Trang chủ.").small().color(DIM));
+            ui.label(
+                RichText::new("Cảm biến lấy mẫu mỗi 2 giây; hiệu ứng chỉ chạy khi mở Trang chủ.")
+                    .small()
+                    .color(DIM),
+            );
         });
     }
 
     fn lighting_page(&mut self, ui: &mut egui::Ui) {
         let l = self.state.lighting.clone();
-        egui::Frame::none().fill(Color32::from_rgb(20,27,35)).stroke(Stroke::new(1.0_f32,ACCENT.gamma_multiply(0.45))).rounding(18.0).inner_margin(Margin::same(22.0)).show(ui,|ui|{
-            ui.label(RichText::new("KANALI LIGHTING").small().strong().color(ACCENT));
-            ui.label(RichText::new("Ánh sáng theo cách của bạn").size(28.0).strong());
-            ui.label(RichText::new("Mỗi loại thiết bị có không gian điều khiển riêng; chỉ tác động ánh sáng.").color(DIM));
-            ui.add_space(12.0);
-            pill(ui,if !l.lconnect_running{GOOD}else{WARN},if !l.lconnect_running{"Kanali đang giữ quyền độc lập"}else{"Cần tắt L-Connect để tránh xung đột"});
-        });
-        ui.add_space(10.0);
-        egui::Frame::none().fill(Color32::from_rgb(18,22,29)).stroke(Stroke::new(1.0_f32,BORDER)).rounding(12.0).inner_margin(Margin::same(6.0)).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (section, label) in [
-                    (LightingSection::Computer, "RAM & GPU"),
-                    (LightingSection::Fans, "Quạt L-Wireless"),
-                    (LightingSection::Strimer, "Strimer"),
-                    (LightingSection::Sync, "Đồng bộ & trạng thái"),
-                ] {
-                    let selected = self.lighting_section == section;
-                    let button = egui::Button::new(RichText::new(label).strong().color(if selected { Color32::BLACK } else { DIM }))
-                        .fill(if selected { ACCENT } else { Color32::TRANSPARENT })
-                        .stroke(Stroke::new(1.0_f32, if selected { ACCENT } else { Color32::TRANSPARENT }))
-                        .rounding(8.0);
-                    if ui.add(button).clicked() { self.lighting_section = section; }
-                }
+        egui::Frame::none()
+            .fill(Color32::from_rgb(20, 27, 35))
+            .stroke(Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.45)))
+            .rounding(18.0)
+            .inner_margin(Margin::same(22.0))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new("KANALI LIGHTING")
+                        .small()
+                        .strong()
+                        .color(ACCENT),
+                );
+                ui.label(
+                    RichText::new("Ánh sáng theo cách của bạn")
+                        .size(28.0)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(
+                        "Mỗi loại thiết bị có không gian điều khiển riêng; chỉ tác động ánh sáng.",
+                    )
+                    .color(DIM),
+                );
+                ui.add_space(12.0);
+                pill(
+                    ui,
+                    if !l.lconnect_running { GOOD } else { WARN },
+                    if !l.lconnect_running {
+                        "Kanali đang giữ quyền độc lập"
+                    } else {
+                        "Cần tắt L-Connect để tránh xung đột"
+                    },
+                );
             });
-        });
+        ui.add_space(10.0);
+        egui::Frame::none()
+            .fill(Color32::from_rgb(18, 22, 29))
+            .stroke(Stroke::new(1.0_f32, BORDER))
+            .rounding(12.0)
+            .inner_margin(Margin::same(6.0))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (section, label) in [
+                        (LightingSection::Computer, "RAM & GPU"),
+                        (LightingSection::Fans, "Quạt L-Wireless"),
+                        (LightingSection::Lcd, "Màn hình quạt"),
+                        (LightingSection::Strimer, "Strimer"),
+                        (LightingSection::Sync, "Đồng bộ & trạng thái"),
+                    ] {
+                        let selected = self.lighting_section == section;
+                        let button =
+                            egui::Button::new(RichText::new(label).strong().color(if selected {
+                                Color32::BLACK
+                            } else {
+                                DIM
+                            }))
+                            .fill(if selected {
+                                ACCENT
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if selected {
+                                    ACCENT
+                                } else {
+                                    Color32::TRANSPARENT
+                                },
+                            ))
+                            .rounding(8.0);
+                        if ui.add(button).clicked() {
+                            self.lighting_section = section;
+                        }
+                    }
+                });
+            });
         ui.add_space(8.0);
 
         match self.lighting_section {
@@ -798,20 +1055,54 @@ impl App {
                 ui.columns(2, |cols| {
                     card(&mut cols[0], |ui| {
                         title(ui, "RAM Lexar RGB");
-                        ui.label(RichText::new(if l.ram.is_empty(){"Chưa nhận diện"}else{&l.ram}).size(17.0).strong());
+                        ui.label(
+                            RichText::new(if l.ram.is_empty() {
+                                "Chưa nhận diện"
+                            } else {
+                                &l.ram
+                            })
+                            .size(17.0)
+                            .strong(),
+                        );
                         ui.label(RichText::new("2 DIMM · ENE controller").small().color(DIM));
                         ui.add_space(8.0);
                         lighting_controls(ui, &mut self.ram_effect, &mut self.ram_color);
-                        if primary_button(ui, "Áp dụng RAM").clicked() { lighting_command("ram", &self.ram_effect, self.ram_color); }
+                        if primary_button(ui, "Áp dụng RAM").clicked() {
+                            lighting_command("ram", &self.ram_effect, self.ram_color);
+                        }
                     });
                     card(&mut cols[1], |ui| {
                         title(ui, "Zotac GPU RGB");
-                        ui.label(RichText::new(if l.gpu.is_empty(){"Chưa nhận diện"}else{&l.gpu}).size(17.0).strong());
-                        ui.label(RichText::new("Controller ZOTAC · không chạm quạt").small().color(DIM));
+                        ui.label(
+                            RichText::new(if l.gpu.is_empty() {
+                                "Chưa nhận diện"
+                            } else {
+                                &l.gpu
+                            })
+                            .size(17.0)
+                            .strong(),
+                        );
+                        ui.label(
+                            RichText::new("Controller ZOTAC · không chạm quạt")
+                                .small()
+                                .color(DIM),
+                        );
                         ui.add_space(8.0);
-                        gpu_lighting_controls(ui, &mut self.gpu_effect, &mut self.gpu_color, &mut self.gpu_speed, &mut self.gpu_brightness);
+                        gpu_lighting_controls(
+                            ui,
+                            &mut self.gpu_effect,
+                            &mut self.gpu_color,
+                            &mut self.gpu_speed,
+                            &mut self.gpu_brightness,
+                        );
                         if primary_button(ui, "Áp dụng GPU").clicked() {
-                            advanced_lighting_command("gpu", &self.gpu_effect, self.gpu_color, self.gpu_speed, self.gpu_brightness);
+                            advanced_lighting_command(
+                                "gpu",
+                                &self.gpu_effect,
+                                self.gpu_color,
+                                self.gpu_speed,
+                                self.gpu_brightness,
+                            );
                         }
                     });
                 });
@@ -821,7 +1112,15 @@ impl App {
                     title(ui, "Lian Li UNI FAN TL Wireless");
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("3 cụm · 8 quạt").size(20.0).strong());
-                        pill(ui, if l.lian_wireless { GOOD } else { BAD }, if l.lian_wireless { "Đã nhận bộ phát" } else { "Chưa nhận bộ phát" });
+                        pill(
+                            ui,
+                            if l.lian_wireless { GOOD } else { BAD },
+                            if l.lian_wireless {
+                                "Đã nhận bộ phát"
+                            } else {
+                                "Chưa nhận bộ phát"
+                            },
+                        );
                     });
                     ui.label(RichText::new("Điều khiển LED độc lập; Kanali không gửi PWM hoặc thay đổi tốc độ quay.").color(DIM));
                 });
@@ -833,29 +1132,67 @@ impl App {
                         ("TL W_G5", "3 quạt", "03:23:34:72:AB:3C"),
                     ] {
                         ui.horizontal(|ui| {
-                            let (dot, _) = ui.allocate_exact_size(vec2(9.0,9.0), egui::Sense::hover());
-                            ui.painter().circle_filled(dot.center(), 4.5, if l.lian_wireless { GOOD } else { DIM });
+                            let (dot, _) =
+                                ui.allocate_exact_size(vec2(9.0, 9.0), egui::Sense::hover());
+                            ui.painter().circle_filled(
+                                dot.center(),
+                                4.5,
+                                if l.lian_wireless { GOOD } else { DIM },
+                            );
                             ui.label(RichText::new(name).strong());
                             ui.label(RichText::new(count).color(DIM));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(mac).small().color(DIM)); });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(RichText::new(mac).small().color(DIM));
+                                },
+                            );
                         });
                         ui.separator();
                     }
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho toàn bộ quạt");
-                    lian_lighting_controls(ui, &mut self.fan_effect, &mut self.fan_color, &mut self.fan_speed, &mut self.fan_brightness);
-                    if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() { advanced_lighting_command("fans", &self.fan_effect, self.fan_color, self.fan_speed, self.fan_brightness); }
+                    lian_lighting_controls(
+                        ui,
+                        &mut self.fan_effect,
+                        &mut self.fan_color,
+                        &mut self.fan_speed,
+                        &mut self.fan_brightness,
+                    );
+                    if primary_button(ui, "Áp dụng cho 3 cụm quạt").clicked() {
+                        advanced_lighting_command(
+                            "fans",
+                            &self.fan_effect,
+                            self.fan_color,
+                            self.fan_speed,
+                            self.fan_brightness,
+                        );
+                    }
                 });
             }
+            LightingSection::Lcd => self.lcd_page(ui),
             LightingSection::Strimer => {
                 card(ui, |ui| {
                     title(ui, "Lian Li Strimer Wireless");
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("2 dây nguồn RGB").size(20.0).strong());
-                        pill(ui, if l.lian_wireless { GOOD } else { BAD }, if l.lian_wireless { "Đã ghép nối" } else { "Ngoại tuyến" });
+                        pill(
+                            ui,
+                            if l.lian_wireless { GOOD } else { BAD },
+                            if l.lian_wireless {
+                                "Đã ghép nối"
+                            } else {
+                                "Ngoại tuyến"
+                            },
+                        );
                     });
-                    ui.label(RichText::new("Strimer GPU và Strimer mainboard được hiển thị riêng với quạt.").color(DIM));
+                    ui.label(
+                        RichText::new(
+                            "Strimer GPU và Strimer mainboard được hiển thị riêng với quạt.",
+                        )
+                        .color(DIM),
+                    );
                 });
                 ui.columns(2, |cols| {
                     for (col, (name, leds, mac)) in cols.iter_mut().zip([
@@ -871,8 +1208,22 @@ impl App {
                 });
                 card(ui, |ui| {
                     title(ui, "Hiệu ứng cho hai Strimer");
-                    lian_lighting_controls(ui, &mut self.strimer_effect, &mut self.strimer_color, &mut self.strimer_speed, &mut self.strimer_brightness);
-                    if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() { advanced_lighting_command("strimer", &self.strimer_effect, self.strimer_color, self.strimer_speed, self.strimer_brightness); }
+                    lian_lighting_controls(
+                        ui,
+                        &mut self.strimer_effect,
+                        &mut self.strimer_color,
+                        &mut self.strimer_speed,
+                        &mut self.strimer_brightness,
+                    );
+                    if primary_button(ui, "Áp dụng cho 2 Strimer").clicked() {
+                        advanced_lighting_command(
+                            "strimer",
+                            &self.strimer_effect,
+                            self.strimer_color,
+                            self.strimer_speed,
+                            self.strimer_brightness,
+                        );
+                    }
                 });
             }
             LightingSection::Sync => {
@@ -880,33 +1231,103 @@ impl App {
                     card(&mut cols[0], |ui| {
                         title(ui, "Đồng bộ Lian Li");
                         ui.label(RichText::new("Quạt TL + hai Strimer").color(DIM));
-                        lian_lighting_controls(ui, &mut self.lian_effect, &mut self.lian_color, &mut self.lian_speed, &mut self.lian_brightness);
-                        if primary_button(ui, "Đồng bộ Lian Li").clicked() { advanced_lighting_command("lian", &self.lian_effect, self.lian_color, self.lian_speed, self.lian_brightness); }
+                        lian_lighting_controls(
+                            ui,
+                            &mut self.lian_effect,
+                            &mut self.lian_color,
+                            &mut self.lian_speed,
+                            &mut self.lian_brightness,
+                        );
+                        if primary_button(ui, "Đồng bộ Lian Li").clicked() {
+                            advanced_lighting_command(
+                                "lian",
+                                &self.lian_effect,
+                                self.lian_color,
+                                self.lian_speed,
+                                self.lian_brightness,
+                            );
+                        }
                     });
                     card(&mut cols[1], |ui| {
                         title(ui, "Đồng bộ máy tính");
                         ui.label(RichText::new("RAM Lexar + Zotac GPU").color(DIM));
-                        synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color, &mut self.sync_speed, &mut self.sync_brightness);
-                        if primary_button(ui, "Đồng bộ RAM + GPU").clicked() { advanced_lighting_command("all", &self.sync_effect, self.sync_color, self.sync_speed, self.sync_brightness); }
+                        synchronized_controls(
+                            ui,
+                            &mut self.sync_effect,
+                            &mut self.sync_color,
+                            &mut self.sync_speed,
+                            &mut self.sync_brightness,
+                        );
+                        if primary_button(ui, "Đồng bộ RAM + GPU").clicked() {
+                            advanced_lighting_command(
+                                "all",
+                                &self.sync_effect,
+                                self.sync_color,
+                                self.sync_speed,
+                                self.sync_brightness,
+                            );
+                        }
                     });
                 });
                 card(ui, |ui| {
                     title(ui, "Đồng bộ toàn bộ hệ thống");
                     ui.label(RichText::new("RAM + GPU + 3 cụm quạt + 2 Strimer").color(DIM));
-                    synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color, &mut self.sync_speed, &mut self.sync_brightness);
+                    synchronized_controls(
+                        ui,
+                        &mut self.sync_effect,
+                        &mut self.sync_color,
+                        &mut self.sync_speed,
+                        &mut self.sync_brightness,
+                    );
                     if primary_button(ui, "Áp dụng cho tất cả thiết bị").clicked() {
-                        advanced_lighting_command("everything", &self.sync_effect, self.sync_color, self.sync_speed, self.sync_brightness);
+                        advanced_lighting_command(
+                            "everything",
+                            &self.sync_effect,
+                            self.sync_color,
+                            self.sync_speed,
+                            self.sync_brightness,
+                        );
                     }
                     ui.label(RichText::new("Một lần nhấn phát lệnh song song; tốc độ được quy đổi về thang gần nhất của từng firmware.").small().color(DIM));
                 });
                 card(ui, |ui| {
                     title(ui, "Trạng thái điều khiển");
-                    info_row(ui,"Bộ phát L-Wireless",if l.lian_wireless{"Đã nhận diện"}else{"Không tìm thấy"});
-                    info_row(ui,"L-Connect 3",if l.lconnect_running{"Đang chạy · có thể xung đột"}else{"Đã tắt"});
-                    info_row(ui,"Zotac trực tiếp",if l.openrgb_available{"NVAPI sẵn sàng"}else{"Không tìm thấy"});
-                    ui.label(RichText::new(&l.message).color(if !l.lconnect_running { GOOD } else { WARN }));
+                    info_row(
+                        ui,
+                        "Bộ phát L-Wireless",
+                        if l.lian_wireless {
+                            "Đã nhận diện"
+                        } else {
+                            "Không tìm thấy"
+                        },
+                    );
+                    info_row(
+                        ui,
+                        "L-Connect 3",
+                        if l.lconnect_running {
+                            "Đang chạy · có thể xung đột"
+                        } else {
+                            "Đã tắt"
+                        },
+                    );
+                    info_row(
+                        ui,
+                        "Zotac trực tiếp",
+                        if l.openrgb_available {
+                            "NVAPI sẵn sàng"
+                        } else {
+                            "Không tìm thấy"
+                        },
+                    );
+                    ui.label(RichText::new(&l.message).color(if !l.lconnect_running {
+                        GOOD
+                    } else {
+                        WARN
+                    }));
                     ui.add_space(8.0);
-                    if ui.button("Quét lại thiết bị").clicked() { config::send_command("lighting-scan"); }
+                    if ui.button("Quét lại thiết bị").clicked() {
+                        config::send_command("lighting-scan");
+                    }
                 });
             }
         }
@@ -957,6 +1378,190 @@ impl App {
                 None => crate::media::import(source, false),
             };
             let _ = tx.send(result);
+        });
+    }
+
+    fn start_lcd_job<F>(&mut self, message: &str, task: F)
+    where
+        F: FnOnce() -> Result<String, String> + Send + 'static,
+    {
+        if self.lcd_job.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.lcd_job = Some(rx);
+        self.lcd_note = message.to_owned();
+        std::thread::spawn(move || {
+            let _ = tx.send(task());
+        });
+    }
+
+    fn lcd_page(&mut self, ui: &mut egui::Ui) {
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new("L-WIRELESS LCD")
+                            .small()
+                            .strong()
+                            .color(ACCENT),
+                    );
+                    ui.label(
+                        RichText::new("Điều khiển màn hình quạt TL")
+                            .size(25.0)
+                            .strong(),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "Kết nối WinUSB trực tiếp · không cần L-Connect · không tác động PWM",
+                        )
+                        .color(DIM),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    pill(ui, GOOD, "5 LCD đã ghép nối");
+                });
+            });
+        });
+        ui.add_space(6.0);
+
+        ui.columns(3, |cols| {
+            card(&mut cols[0], |ui| {
+                title(ui, "Thiết bị");
+                for (index, (_, name, _, _)) in crate::lian_lcd::LCDS.iter().enumerate() {
+                    let selected = self.lcd_selected == index;
+                    let button =
+                        egui::Button::new(RichText::new(*name).strong().color(if selected {
+                            Color32::BLACK
+                        } else {
+                            Color32::WHITE
+                        }))
+                        .fill(if selected {
+                            ACCENT
+                        } else {
+                            Color32::from_rgb(28, 35, 45)
+                        })
+                        .rounding(7.0);
+                    if ui.add_sized([ui.available_width(), 31.0], button).clicked() {
+                        self.lcd_selected = index;
+                    }
+                }
+                ui.separator();
+                let selected = self.lcd_selected == crate::lian_lcd::LCDS.len();
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 34.0],
+                        egui::Button::new(
+                            RichText::new("Tất cả 5 LCD").strong().color(if selected {
+                                Color32::BLACK
+                            } else {
+                                ACCENT
+                            }),
+                        )
+                        .fill(if selected {
+                            ACCENT
+                        } else {
+                            Color32::from_rgb(28, 35, 45)
+                        }),
+                    )
+                    .clicked()
+                {
+                    self.lcd_selected = crate::lian_lcd::LCDS.len();
+                }
+            });
+
+            cols[1].horizontal(|ui| {
+                for n in 0..3 {
+                    let (rect, _) = ui.allocate_exact_size(vec2(96.0, 170.0), egui::Sense::hover());
+                    let center = rect.center();
+                    ui.painter()
+                        .rect_filled(rect, 14.0, Color32::from_rgb(12, 17, 24));
+                    ui.painter()
+                        .rect_stroke(rect, 14.0, Stroke::new(1.0_f32, BORDER));
+                    ui.painter().circle_stroke(
+                        center,
+                        37.0,
+                        Stroke::new(3.0_f32, ACCENT.gamma_multiply(0.75)),
+                    );
+                    ui.painter()
+                        .circle_filled(center, 27.0, Color32::from_rgb(31, 39, 50));
+                    ui.painter().text(
+                        center,
+                        egui::Align2::CENTER_CENTER,
+                        format!("LCD\n{}", n + 1),
+                        egui::FontId::proportional(13.0),
+                        Color32::WHITE,
+                    );
+                }
+            });
+
+            card(&mut cols[2], |ui| {
+                title(ui, "Màn hình");
+                let selected_name = crate::lian_lcd::LCDS
+                    .get(self.lcd_selected)
+                    .map(|v| v.1)
+                    .unwrap_or("Tất cả TL LCD");
+                ui.label(RichText::new(selected_name).size(18.0).strong());
+                ui.label(
+                    RichText::new("400 × 400 · ảnh JPG/PNG/WebP/BMP")
+                        .small()
+                        .color(DIM),
+                );
+                ui.add_space(8.0);
+                ui.add(egui::Slider::new(&mut self.lcd_brightness, 0..=100).text("Độ sáng"));
+                egui::ComboBox::from_label("Xoay màn hình")
+                    .selected_text(format!("{}°", self.lcd_rotation as u16 * 90))
+                    .show_ui(ui, |ui| {
+                        for (value, label) in [(0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")]
+                        {
+                            ui.selectable_value(&mut self.lcd_rotation, value, label);
+                        }
+                    });
+                ui.add_space(7.0);
+                let busy = self.lcd_job.is_some();
+                ui.add_enabled_ui(!busy, |ui| {
+                    if primary_button(ui, "Chọn ảnh cho LCD").clicked() {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter("Ảnh", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
+                            .pick_file()
+                        {
+                            let target = crate::lian_lcd::LCDS
+                                .get(self.lcd_selected)
+                                .map(|v| v.0.to_owned());
+                            self.start_lcd_job("Đang gửi ảnh tới TL LCD…", move || {
+                                crate::lian_lcd::apply_image(target.as_deref(), &path)
+                            });
+                        }
+                    }
+                    if ui.button("Áp dụng độ sáng & xoay").clicked() {
+                        let target = crate::lian_lcd::LCDS
+                            .get(self.lcd_selected)
+                            .map(|v| v.0.to_owned());
+                        let brightness = self.lcd_brightness;
+                        let rotation = self.lcd_rotation;
+                        self.start_lcd_job("Đang cấu hình màn hình…", move || {
+                            crate::lian_lcd::configure(target.as_deref(), brightness, rotation)
+                        });
+                    }
+                });
+                if busy {
+                    ui.spinner();
+                }
+                if !self.lcd_note.is_empty() {
+                    ui.label(RichText::new(&self.lcd_note).small().color(
+                        if self.lcd_note.starts_with("Lỗi") {
+                            BAD
+                        } else {
+                            GOOD
+                        },
+                    ));
+                }
+            });
+        });
+
+        card(ui, |ui| {
+            title(ui, "Bố cục giống L-Connect, backend độc lập");
+            ui.label(RichText::new("Ảnh được cắt vuông ở giữa, thu về 400 × 400 bằng Lanczos và gửi trực tiếp qua WinUSB. Điều khiển LCD tách hoàn toàn khỏi LED và tốc độ quạt.").color(DIM));
         });
     }
 
@@ -1084,6 +1689,19 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(job) = &self.lcd_job {
+            match job.try_recv() {
+                Ok(result) => {
+                    self.lcd_note = result.unwrap_or_else(|error| format!("Lỗi: {error}"));
+                    self.lcd_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.lcd_note = "Lỗi: tác vụ LCD bị gián đoạn".into();
+                    self.lcd_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => (),
+            }
+        }
         if let Some(rx) = &self.wallpaper_query {
             match rx.try_recv() {
                 Ok(Ok(active)) => {
@@ -1149,14 +1767,18 @@ impl eframe::App for App {
                 }
                 self.state = s;
             }
-            if let Some(id) = config::load_opt::<String>(&config::data_dir().join("giphy-item.json")) {
+            if let Some(id) =
+                config::load_opt::<String>(&config::data_dir().join("giphy-item.json"))
+            {
                 let _ = std::fs::remove_file(config::data_dir().join("giphy-item.json"));
                 self.gif_id = Some(id.clone());
                 if self.media_job.is_none() {
                     let (tx, rx) = std::sync::mpsc::channel();
                     self.media_job = Some(rx);
                     self.media_note = "Đang tải, chuyển đổi và gửi GIF tới PANORAMA…".into();
-                    std::thread::spawn(move || { let _ = tx.send(crate::giphy::import_gif(&id)); });
+                    std::thread::spawn(move || {
+                        let _ = tx.send(crate::giphy::import_gif(&id));
+                    });
                 }
             }
             self.last_read = Instant::now();
@@ -1281,6 +1903,10 @@ impl eframe::App for App {
                 });
             });
 
-        ctx.request_repaint_after(if self.page==Page::Home {Duration::from_millis(100)} else {Duration::from_millis(1000)});
+        ctx.request_repaint_after(if self.page == Page::Home {
+            Duration::from_millis(100)
+        } else {
+            Duration::from_millis(1000)
+        });
     }
 }

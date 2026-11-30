@@ -7,13 +7,14 @@
 
 mod daemon;
 mod giphy;
-mod library;
 mod lian_direct;
-mod tinyuz;
+mod lian_lcd;
+mod library;
 mod media;
 mod mediax;
 mod presets;
 mod system;
+mod tinyuz;
 mod ui;
 mod zotac_direct;
 
