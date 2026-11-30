@@ -54,11 +54,11 @@ winresource = "0.1"
 cc = "1"
 
 [profile.release]
-# Thin LTO retains cross-crate optimization while allowing LLVM to compile
-# units in parallel. `opt-level = 2` is faster and usually runs smoother than
-# size-only optimization for the UI, media pipeline and lighting renderer.
+# Optimize runtime code while keeping release linking fast enough for frequent
+# hardware iterations. Cross-crate LTO added little here but rebuilt and linked
+# the complete GUI dependency graph on every source change.
 opt-level = 2
-lto = "thin"
-codegen-units = 8
+lto = false
+codegen-units = 16
 panic = "abort"
 strip = true

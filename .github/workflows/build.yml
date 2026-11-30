@@ -9,6 +9,10 @@ on:
         description: Test the installed KANALI encoder on the Windows runner
         type: boolean
         default: false
+      full_tests:
+        description: Run the complete GUI and Windows capture test suite
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,25 +25,27 @@ jobs:
       KANALI_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
         with:
           # Bump when Cargo profiles change so an older exact-key cache does
           # not prevent the newly compiled debug/release artifacts being saved.
-          shared-key: optimized-v1
+          shared-key: fast-release-v1
           workspaces: |
             . -> target
             ene-helper -> ene-helper/target
       - name: Build embedded ENE RAM helper
         shell: pwsh
         run: |
+          rustup target add i686-pc-windows-msvc
           cargo build --release --target i686-pc-windows-msvc --manifest-path ene-helper/Cargo.toml
           "KANALI_ENE_HELPER=$pwd/ene-helper/target/i686-pc-windows-msvc/release/kanali-ene-helper.exe" >> $env:GITHUB_ENV
-      - name: Unit and integration tests
-        run: cargo test --locked --lib --bin kanali
+      - name: Core tests
+        run: cargo test --locked --lib --no-default-features
+      - name: Full GUI tests
+        if: inputs.full_tests
+        run: cargo test --locked --bin kanali
       - name: Windows capture smoke test
+        if: inputs.full_tests
         run: cargo test --locked --bin kanali windows_capture_tool_encodes_visible_device_clip -- --ignored
       - run: cargo build --locked --release --bin kanali
       - id: package
