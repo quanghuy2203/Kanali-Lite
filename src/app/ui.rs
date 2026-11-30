@@ -1443,70 +1443,81 @@ impl App {
                         .fill(Color32::from_rgb(8, 24, 53))
                         .inner_margin(Margin::same(9.0))
                         .show(ui, |ui| {
-                            ui.set_width(178.0);
-                            ui.label(RichText::new("THIẾT BỊ ĐÃ GHÉP NỐI").small().color(cyan));
-                            ui.add_space(5.0);
-                            for (index, (_, name, group, position)) in
-                                crate::lian_lcd::LCDS.iter().enumerate()
-                            {
-                                let selected = self.lcd_selected == index;
-                                let response = egui::Frame::none()
-                                    .fill(if selected {
-                                        panel
-                                    } else {
-                                        Color32::TRANSPARENT
-                                    })
-                                    .stroke(Stroke::new(
-                                        1.0_f32,
-                                        if selected { cyan } else { Color32::TRANSPARENT },
-                                    ))
-                                    .rounding(4.0)
-                                    .inner_margin(Margin::symmetric(8.0, 7.0))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.label(
-                                                RichText::new(format!("#{group}"))
-                                                    .color(if selected { cyan } else { DIM }),
-                                            );
-                                            ui.vertical(|ui| {
+                            ui.set_min_width(190.0);
+                            ui.set_max_width(190.0);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.label(RichText::new("THIẾT BỊ ĐÃ GHÉP NỐI").small().color(cyan));
+                                ui.add_space(5.0);
+                                for (index, (_, name, group, position)) in
+                                    crate::lian_lcd::LCDS.iter().enumerate()
+                                {
+                                    let selected = self.lcd_selected == index;
+                                    let response = egui::Frame::none()
+                                        .fill(if selected {
+                                            panel
+                                        } else {
+                                            Color32::TRANSPARENT
+                                        })
+                                        .stroke(Stroke::new(
+                                            1.0_f32,
+                                            if selected { cyan } else { Color32::TRANSPARENT },
+                                        ))
+                                        .rounding(4.0)
+                                        .inner_margin(Margin::symmetric(8.0, 7.0))
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
                                                 ui.label(
-                                                    RichText::new(*name)
-                                                        .strong()
-                                                        .color(Color32::WHITE),
+                                                    RichText::new(format!("#{group}"))
+                                                        .color(if selected { cyan } else { DIM }),
                                                 );
-                                                ui.label(
-                                                    RichText::new(format!(
-                                                        "LCD · vị trí {}",
-                                                        position + 1
-                                                    ))
-                                                    .small()
-                                                    .color(DIM),
-                                                );
+                                                ui.vertical(|ui| {
+                                                    ui.label(
+                                                        RichText::new(*name)
+                                                            .strong()
+                                                            .color(Color32::WHITE),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!(
+                                                            "LCD · vị trí {}",
+                                                            position + 1
+                                                        ))
+                                                        .small()
+                                                        .color(DIM),
+                                                    );
+                                                });
                                             });
-                                        });
-                                    })
-                                    .response;
-                                if response.interact(egui::Sense::click()).clicked() {
-                                    self.lcd_selected = index;
+                                        })
+                                        .response;
+                                    if response.interact(egui::Sense::click()).clicked() {
+                                        self.lcd_selected = index;
+                                    }
+                                    ui.add_space(3.0);
                                 }
-                                ui.add_space(3.0);
-                            }
-                            ui.separator();
-                            let all = self.lcd_selected == crate::lian_lcd::LCDS.len();
-                            if ui
-                                .add_sized(
-                                    [ui.available_width(), 36.0],
-                                    egui::Button::new(RichText::new("Đồng bộ cả 5 LCD").strong())
-                                        .fill(if all { cyan } else { panel }),
-                                )
-                                .clicked()
-                            {
-                                self.lcd_selected = crate::lian_lcd::LCDS.len();
-                            }
+                                ui.separator();
+                                let all = self.lcd_selected == crate::lian_lcd::LCDS.len();
+                                if ui
+                                    .add_sized(
+                                        [ui.available_width(), 36.0],
+                                        egui::Button::new(
+                                            RichText::new("Đồng bộ cả 5 LCD").strong(),
+                                        )
+                                        .fill(if all {
+                                            cyan
+                                        } else {
+                                            panel
+                                        }),
+                                    )
+                                    .clicked()
+                                {
+                                    self.lcd_selected = crate::lian_lcd::LCDS.len();
+                                }
+                            });
                         });
 
+                    let main_width = ui.available_width().max(610.0);
                     ui.vertical(|ui| {
-                        ui.set_min_width(610.0);
+                        ui.set_min_width(main_width);
+                        ui.set_max_width(main_width);
                         egui::Frame::none()
                             .fill(panel)
                             .inner_margin(Margin::same(18.0))
