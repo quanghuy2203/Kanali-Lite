@@ -1890,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "kanali-rs"
-version = "0.2.72"
+version = "0.2.73"
 dependencies = [
  "cbc",
  "cc",

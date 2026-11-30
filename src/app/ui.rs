@@ -584,8 +584,11 @@ struct App {
     fan_speed: u8,
     fan_brightness: u8,
     lcd_selected: usize,
+    lcd_detected: usize,
     lcd_brightness: u8,
     lcd_rotation: u8,
+    lcd_effect: String,
+    lcd_speed: u8,
     lcd_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     lcd_note: String,
     strimer_effect: String,
@@ -653,8 +656,11 @@ impl App {
             fan_speed: 50,
             fan_brightness: 100,
             lcd_selected: 0,
+            lcd_detected: crate::lian_lcd::detected_serials().len(),
             lcd_brightness: 100,
             lcd_rotation: 0,
+            lcd_effect: "Neon Orbit".into(),
+            lcd_speed: 55,
             lcd_job: None,
             lcd_note: String::new(),
             strimer_effect: "Tĩnh".into(),
@@ -1419,7 +1425,11 @@ impl App {
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    pill(ui, GOOD, "5 LCD đã ghép nối");
+                    pill(
+                        ui,
+                        if self.lcd_detected == 5 { GOOD } else { WARN },
+                        &format!("{} / 5 LCD trực tuyến", self.lcd_detected),
+                    );
                 });
             });
         });
@@ -1503,7 +1513,7 @@ impl App {
                     .unwrap_or("Tất cả TL LCD");
                 ui.label(RichText::new(selected_name).size(18.0).strong());
                 ui.label(
-                    RichText::new("400 × 400 · ảnh JPG/PNG/WebP/BMP")
+                    RichText::new("400 × 400 · ảnh và GIF động")
                         .small()
                         .color(DIM),
                 );
@@ -1528,9 +1538,21 @@ impl App {
                             let target = crate::lian_lcd::LCDS
                                 .get(self.lcd_selected)
                                 .map(|v| v.0.to_owned());
-                            self.start_lcd_job("Đang gửi ảnh tới TL LCD…", move || {
-                                crate::lian_lcd::apply_image(target.as_deref(), &path)
-                            });
+                            let is_gif = path
+                                .extension()
+                                .and_then(|v| v.to_str())
+                                .is_some_and(|v| v.eq_ignore_ascii_case("gif"));
+                            let speed = self.lcd_speed;
+                            if is_gif {
+                                self.start_lcd_job("Đang chuẩn bị GIF…", move || {
+                                    crate::lian_lcd::play_gif(target, path, speed)
+                                });
+                            } else {
+                                self.start_lcd_job(
+                                    "Đang gửi ảnh tới TL LCD…",
+                                    move || crate::lian_lcd::apply_image(target.as_deref(), &path),
+                                );
+                            }
                         }
                     }
                     if ui.button("Áp dụng độ sáng & xoay").clicked() {
@@ -1559,9 +1581,133 @@ impl App {
             });
         });
 
+        ui.add_space(6.0);
+        let mut start_effect = None;
         card(ui, |ui| {
-            title(ui, "Bố cục giống L-Connect, backend độc lập");
-            ui.label(RichText::new("Ảnh được cắt vuông ở giữa, thu về 400 × 400 bằng Lanczos và gửi trực tiếp qua WinUSB. Điều khiển LCD tách hoàn toàn khỏi LED và tốc độ quạt.").color(DIM));
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    title(ui, "Thư viện hiệu ứng LCD");
+                    ui.label(
+                        RichText::new("Hiệu ứng dựng sẵn, phát cục bộ và không cần tải mạng")
+                            .color(DIM),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("■ Dừng nội dung động").clicked() {
+                        crate::lian_lcd::stop_animation();
+                        self.lcd_note = "Đã dừng nội dung động".into();
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.columns(4, |cols| {
+                for (column, (name, subtitle, colors)) in cols.iter_mut().zip([
+                    (
+                        "Neon Orbit",
+                        "Quỹ đạo neon",
+                        (
+                            Color32::from_rgb(34, 211, 238),
+                            Color32::from_rgb(168, 85, 247),
+                        ),
+                    ),
+                    (
+                        "Pulse Rings",
+                        "Vòng sáng lan tỏa",
+                        (ACCENT, Color32::from_rgb(249, 115, 22)),
+                    ),
+                    (
+                        "Aurora",
+                        "Cực quang mềm",
+                        (
+                            Color32::from_rgb(52, 211, 153),
+                            Color32::from_rgb(59, 130, 246),
+                        ),
+                    ),
+                    (
+                        "Cyber Grid",
+                        "Lưới cyber",
+                        (
+                            Color32::from_rgb(236, 72, 153),
+                            Color32::from_rgb(99, 102, 241),
+                        ),
+                    ),
+                ]) {
+                    let selected = self.lcd_effect == name;
+                    let frame = egui::Frame::none()
+                        .fill(if selected {
+                            Color32::from_rgb(31, 40, 49)
+                        } else {
+                            Color32::from_rgb(16, 21, 28)
+                        })
+                        .stroke(Stroke::new(
+                            if selected { 1.5_f32 } else { 1.0_f32 },
+                            if selected { ACCENT } else { BORDER },
+                        ))
+                        .rounding(12.0)
+                        .inner_margin(Margin::same(10.0));
+                    let response = frame
+                        .show(column, |ui| {
+                            let (rect, _) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 72.0),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter()
+                                .rect_filled(rect, 9.0, colors.0.gamma_multiply(0.18));
+                            for ring in 0..4 {
+                                ui.painter().circle_stroke(
+                                    rect.center(),
+                                    10.0 + ring as f32 * 8.0,
+                                    Stroke::new(
+                                        2.0_f32,
+                                        if ring % 2 == 0 { colors.0 } else { colors.1 }
+                                            .gamma_multiply(0.8),
+                                    ),
+                                );
+                            }
+                            ui.label(RichText::new(name).strong().color(Color32::WHITE));
+                            ui.label(RichText::new(subtitle).small().color(DIM));
+                        })
+                        .response;
+                    if response.interact(egui::Sense::click()).clicked() {
+                        self.lcd_effect = name.into();
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.add(egui::Slider::new(&mut self.lcd_speed, 1..=100).text("Tốc độ"));
+                if primary_button(ui, "Phát hiệu ứng đã chọn").clicked() {
+                    start_effect = Some(self.lcd_effect.clone());
+                }
+                if ui.button("Chọn GIF riêng…").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("GIF động", &["gif"])
+                        .pick_file()
+                    {
+                        let target = crate::lian_lcd::LCDS
+                            .get(self.lcd_selected)
+                            .map(|v| v.0.to_owned());
+                        let speed = self.lcd_speed;
+                        self.start_lcd_job("Đang tối ưu GIF cho LCD…", move || {
+                            crate::lian_lcd::play_gif(target, path, speed)
+                        });
+                    }
+                }
+            });
+        });
+        if let Some(effect) = start_effect {
+            let target = crate::lian_lcd::LCDS
+                .get(self.lcd_selected)
+                .map(|v| v.0.to_owned());
+            let speed = self.lcd_speed;
+            self.start_lcd_job("Đang dựng hiệu ứng LCD…", move || {
+                crate::lian_lcd::play_effect(target, effect, speed)
+            });
+        }
+
+        card(ui, |ui| {
+            title(ui, "Tối ưu tài nguyên");
+            ui.label(RichText::new("Khung hình được mã hóa một lần, giữ kết nối WinUSB khi phát và giới hạn 180 khung/GIF. Dừng hiệu ứng sẽ giải phóng luồng và thiết bị ngay; LED và PWM vẫn hoàn toàn tách biệt.").color(DIM));
         });
     }
 
