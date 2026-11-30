@@ -30,13 +30,19 @@ pub fn set(enable: bool) -> Result<(), String> {
         let value = format!("\"{}\" --background", exe.display());
         let out=Command::new("schtasks.exe").args(["/Create","/TN",TASK,"/SC","ONLOGON","/RL","HIGHEST","/DELAY","0000:10","/TR",&value,"/F"])
             .creation_flags(CREATE_NO_WINDOW).output().map_err(|e|e.to_string())?;
-        if out.status.success(){return Ok(())}
-        return Err(format!("Không tạo được tác vụ khởi động quyền cao nhất: {}",String::from_utf8_lossy(&out.stderr).trim()));
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!("Không tạo được tác vụ khởi động quyền cao nhất: {}",String::from_utf8_lossy(&out.stderr).trim()))
+        }
     } else {
         let out=Command::new("schtasks.exe").args(["/Delete","/TN",TASK,"/F"])
             .creation_flags(CREATE_NO_WINDOW).output().map_err(|e|e.to_string())?;
-        if out.status.success() || !is_enabled(){return Ok(())}
-        return Err(String::from_utf8_lossy(&out.stderr).trim().into());
+        if out.status.success() || !is_enabled() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().into())
+        }
     }
 }
 

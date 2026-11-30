@@ -1,6 +1,6 @@
 [package]
 name = "kanali-rs"
-version = "0.2.70"
+version = "0.2.71"
 default-run = "kanali"
 edition = "2021"
 description = "Điều khiển màn hình Tryx Panorama: nhẹ RAM, có giao diện và tự cập nhật"
@@ -54,8 +54,11 @@ winresource = "0.1"
 cc = "1"
 
 [profile.release]
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
+# Thin LTO retains cross-crate optimization while allowing LLVM to compile
+# units in parallel. `opt-level = 2` is faster and usually runs smoother than
+# size-only optimization for the UI, media pipeline and lighting renderer.
+opt-level = 2
+lto = "thin"
+codegen-units = 8
 panic = "abort"
 strip = true

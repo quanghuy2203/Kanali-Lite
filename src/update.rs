@@ -34,7 +34,7 @@ pub struct Found {
 
 pub fn parse_ver(s: &str) -> Option<(u64, u64, u64)> {
     let s = s.trim().trim_start_matches('v');
-    let core = s.split(|c| c == '-' || c == '+').next()?;
+    let core = s.split(['-', '+']).next()?;
     let mut it = core.split('.');
     Some((
         it.next()?.parse().ok()?,

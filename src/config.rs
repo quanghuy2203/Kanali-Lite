@@ -223,6 +223,7 @@ pub fn acquire_lock(name: &str, wait: Duration) -> Option<File> {
         match OpenOptions::new()
             .write(true)
             .create(true)
+            .truncate(false)
             .share_mode(0)
             .open(&p)
         {
