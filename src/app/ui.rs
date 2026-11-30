@@ -183,6 +183,8 @@ fn effect_code(label: &str) -> &'static str {
         "Sóng màu" => "wave",
         "Sao băng" => "comet",
         "Chớp" => "strobe",
+        "Cầu vồng thở" => "breathing_rainbow",
+        "Sao băng cầu vồng" => "comet_rainbow",
         "Nhấp nháy" => "gpu_wink",
         "Chớp vùng" => "gpu_flash",
         "Màu ngẫu nhiên" => "gpu_random",
@@ -269,10 +271,10 @@ fn gpu_lighting_controls(
     ui.add(egui::Slider::new(speed, 1..=100).text("Tốc độ GPU"));
 }
 
-fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize) {
+fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usize, speed: &mut u8, brightness: &mut u8) {
     egui::ComboBox::from_id_salt(ui.next_auto_id())
         .selected_text(effect.as_str()).width(150.0).show_ui(ui, |ui| {
-            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng"] { ui.selectable_value(effect, name.into(), name); }
+            for name in ["Tắt", "Tĩnh", "Nhịp thở", "Cầu vồng", "Chuyển màu", "Chớp", "Sao băng", "Cầu vồng thở", "Sao băng cầu vồng"] { ui.selectable_value(effect, name.into(), name); }
         });
     ui.horizontal(|ui| {
         for (i, (_, shade)) in RGB_PRESETS.iter().enumerate() {
@@ -282,6 +284,8 @@ fn synchronized_controls(ui: &mut egui::Ui, effect: &mut String, color: &mut usi
             if ui.add(button).clicked() { *color = i; }
         }
     });
+    ui.add(egui::Slider::new(brightness, 0..=100).text("Độ sáng chung"));
+    ui.add(egui::Slider::new(speed, 1..=100).text("Tốc độ chung"));
 }
 
 fn lighting_command(target: &str, effect: &str, color: usize) {
@@ -882,20 +886,18 @@ impl App {
                     card(&mut cols[1], |ui| {
                         title(ui, "Đồng bộ máy tính");
                         ui.label(RichText::new("RAM Lexar + Zotac GPU").color(DIM));
-                        synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
-                        if primary_button(ui, "Đồng bộ RAM + GPU").clicked() { lighting_command("all", &self.sync_effect, self.sync_color); }
+                        synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color, &mut self.sync_speed, &mut self.sync_brightness);
+                        if primary_button(ui, "Đồng bộ RAM + GPU").clicked() { advanced_lighting_command("all", &self.sync_effect, self.sync_color, self.sync_speed, self.sync_brightness); }
                     });
                 });
                 card(ui, |ui| {
                     title(ui, "Đồng bộ toàn bộ hệ thống");
                     ui.label(RichText::new("RAM + GPU + 3 cụm quạt + 2 Strimer").color(DIM));
-                    synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color);
-                    ui.add(egui::Slider::new(&mut self.sync_brightness, 0..=100).text("Độ sáng chung"));
-                    ui.add(egui::Slider::new(&mut self.sync_speed, 1..=100).text("Tốc độ chung"));
+                    synchronized_controls(ui, &mut self.sync_effect, &mut self.sync_color, &mut self.sync_speed, &mut self.sync_brightness);
                     if primary_button(ui, "Áp dụng cho tất cả thiết bị").clicked() {
                         advanced_lighting_command("everything", &self.sync_effect, self.sync_color, self.sync_speed, self.sync_brightness);
                     }
-                    ui.label(RichText::new("Tốc độ áp dụng chính xác cho L-Wireless; RAM và GPU sử dụng tốc độ gần nhất mà firmware hỗ trợ.").small().color(DIM));
+                    ui.label(RichText::new("Một lần nhấn phát lệnh song song; tốc độ được quy đổi về thang gần nhất của từng firmware.").small().color(DIM));
                 });
                 card(ui, |ui| {
                     title(ui, "Trạng thái điều khiển");

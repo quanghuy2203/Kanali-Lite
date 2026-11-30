@@ -238,8 +238,8 @@ fn scale(rgb: [u8; 3], level: f32) -> [u8; 3] {
 fn render(effect: &str, leds: u8, color: [u8; 3], speed: u8, brightness: u8) -> Result<(Vec<u8>, u16, u16), String> {
     let (frame_count, interval_ticks) = match effect {
         "static" | "off" => (1usize, 55u16),
-        "breathing" => (32, 80),
-        "rainbow" => (36, 70),
+        "breathing" | "breathing_rainbow" => (32, 80),
+        "rainbow" | "comet_rainbow" => (36, 70),
         "cycle" => (36, 70),
         "wave" => (36, 60),
         "comet" => (36, 55),
@@ -259,7 +259,12 @@ fn render(effect: &str, leds: u8, color: [u8; 3], speed: u8, brightness: u8) -> 
                 "static" => color,
                 "off" => [0, 0, 0],
                 "breathing" => scale(color, 0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos())),
+                "breathing_rainbow" => scale(hsv(position + phase, 1.0, 1.0), brightness * (0.04 + 0.96 * (0.5 - 0.5 * (phase * TAU).cos()))),
                 "rainbow" => scale(hsv(position + phase, 1.0, 1.0), brightness),
+                "comet_rainbow" => {
+                    let distance = (position - phase).rem_euclid(1.0);
+                    scale(hsv(position + phase, 1.0, 1.0), brightness * if distance < 0.22 { (1.0 - distance / 0.22).powf(1.7) } else { 0.015 })
+                }
                 "cycle" => scale(hsv(phase, 1.0, 1.0), brightness),
                 "wave" => scale(
                     color,
@@ -383,9 +388,17 @@ fn save_controller_state(tx: &Tx) -> Result<(), String> {
 }
 
 pub fn apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8) -> Result<String, String> {
+    apply_inner(target, effect, color, speed, brightness, None)
+}
+
+pub fn apply_synchronized(target: &str, effect: &str, color: &str, speed: u8, brightness: u8, ready: &std::sync::Barrier) -> Result<String, String> {
+    apply_inner(target, effect, color, speed, brightness, Some(ready))
+}
+
+fn apply_inner(target: &str, effect: &str, color: &str, speed: u8, brightness: u8, ready: Option<&std::sync::Barrier>) -> Result<String, String> {
     if !matches!(
         effect,
-        "static" | "off" | "breathing" | "rainbow" | "cycle" | "wave" | "comet" | "strobe"
+        "static" | "off" | "breathing" | "rainbow" | "cycle" | "wave" | "comet" | "strobe" | "breathing_rainbow" | "comet_rainbow"
     ) {
         return Err("Hiệu ứng L-Wireless không được hỗ trợ".into());
     }
@@ -415,7 +428,12 @@ pub fn apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8)
     let uploads = groups.iter().copied()
         .map(|group| prepare(group, effect, rgb, speed, brightness, nonce))
         .collect::<Result<Vec<_>, _>>()?;
-    send_uploads(&tx, &uploads)?;
+    // For full-system sync, stage the comparatively large wireless animation
+    // first. Release RAM and GPU exactly when its first complete frame set has
+    // reached every receiver instead of letting them run ahead while uploading.
+    let first_upload = send_uploads(&tx, &uploads);
+    if let Some(gate) = ready { gate.wait(); }
+    first_upload?;
     // Receiver firmware may still be committing the previous cycle. Re-send
     // the exact same id after it has settled: groups that already applied it
     // ignore the duplicate, while a group that missed a radio chunk completes
@@ -444,6 +462,8 @@ mod tests {
                 "wave",
                 "comet",
                 "strobe",
+                "breathing_rainbow",
+                "comet_rainbow",
             ] {
                 let (data, frames, _) = super::render(effect, leds, [0x11, 0x88, 0xee], 50, 100).unwrap();
                 assert!(

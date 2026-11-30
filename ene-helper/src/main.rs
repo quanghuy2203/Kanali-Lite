@@ -143,6 +143,7 @@ impl Ene {
         layout: (u16, u16, usize),
         effect: &str,
         rgb: [u8; 3],
+        speed: u8,
     ) -> Result<(), String> {
         let (direct, effect_reg, count) = layout;
         let wire: Vec<u8> = (0..count).flat_map(|_| [rgb[0], rgb[2], rgb[1]]).collect();
@@ -158,18 +159,24 @@ impl Ene {
             mode => {
                 self.write_reg(addr, 0x8020, 0)?;
                 self.write_reg(addr, 0x80A0, 1)?;
-                if mode == "breathing" {
+                if matches!(mode, "breathing" | "strobe" | "comet") {
                     self.block(addr, effect_reg, &wire)?;
                     self.write_reg(addr, 0x80A0, 1)?;
                 }
                 let id = match mode {
                     "off" => 0,
                     "breathing" => 2,
+                    "strobe" => 3,
+                    "cycle" => 4,
                     "rainbow" => 5,
+                    "breathing_rainbow" => 6,
+                    "comet" => 7,
+                    "comet_rainbow" => 8,
                     _ => return Err("Hiệu ứng ENE không hợp lệ".into()),
                 };
                 self.write_reg(addr, 0x8021, id)?;
-                self.write_reg(addr, 0x8022, 2)?;
+                let hw_speed = 4 - ((speed.clamp(1, 100) - 1) * 4 / 99);
+                self.write_reg(addr, 0x8022, hw_speed)?;
                 self.write_reg(addr, 0x8023, 0)?;
             }
         }
@@ -192,12 +199,13 @@ impl Drop for Ene {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() != 4 {
-        return Err("Dùng: helper <effect> <RRGGBB> <dll>".into());
+    if args.len() != 5 {
+        return Err("Dùng: helper <effect> <RRGGBB> <speed> <dll>".into());
     }
     let color = u32::from_str_radix(&args[2], 16).map_err(|_| "Màu không hợp lệ")?;
     let rgb = [(color >> 16) as u8, (color >> 8) as u8, color as u8];
-    let ene = unsafe { Ene::load(Path::new(&args[3]))? };
+    let speed = args[3].parse::<u8>().map_err(|_| "Tốc độ không hợp lệ")?.clamp(1, 100);
+    let ene = unsafe { Ene::load(Path::new(&args[4]))? };
     let addresses = [0x71, 0x73];
     // Complete slow probing before changing visible state. Stage both DIMMs,
     // then issue their final APPLY writes back-to-back.
@@ -211,7 +219,7 @@ fn run() -> Result<(), String> {
         layouts.push(ene.layout(addr)?);
     }
     for (addr, layout) in addresses.into_iter().zip(layouts) {
-        ene.prepare(addr, layout, &args[1], rgb)?;
+        ene.prepare(addr, layout, &args[1], rgb, speed)?;
     }
     for addr in addresses {
         ene.commit(addr)?;

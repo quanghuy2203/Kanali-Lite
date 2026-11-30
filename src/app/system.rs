@@ -252,9 +252,10 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     let gpu_only = target == "gpu" && matches!(effect,
         "gpu_wink" | "gpu_flash" | "gpu_random" | "gpu_slide" |
         "gpu_rainbow" | "gpu_marquee" | "gpu_drip" | "gpu_path");
-    let known_effect = matches!(effect, "off" | "static" | "breathing" | "rainbow")
+    let common_effect = matches!(effect, "off" | "static" | "breathing" | "rainbow" | "cycle" | "comet" | "strobe" | "breathing_rainbow" | "comet_rainbow");
+    let known_effect = common_effect
         || gpu_only
-        || (lian_only && matches!(effect, "cycle" | "wave" | "comet" | "strobe"));
+        || (lian_only && effect == "wave");
     if !known_effect || color.len() != 6 || !color.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Hiệu ứng hoặc màu không hợp lệ".into());
     }
@@ -264,13 +265,19 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     stop_lconnect()?;
     let dimmed = dim_color(color, brightness)?;
     match target {
-        "ram" => ram_apply(effect, &dimmed)?,
+        "ram" => ram_apply(effect, &dimmed, speed)?,
         "gpu" => gpu_apply(effect, color, speed, brightness)?,
         "all" => {
             // Always address both controllers. A delayed Lexar confirmation
             // must not prevent the independent direct Zotac command.
-            let ram = ram_apply(effect, &dimmed);
-            let gpu = gpu_apply(effect, color, speed, brightness);
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let (ram, gpu) = std::thread::scope(|scope| {
+                let gate = barrier.clone();
+                let ram = scope.spawn(move || { gate.wait(); ram_apply(effect, &dimmed, speed) });
+                let gate = barrier.clone();
+                let gpu = scope.spawn(move || { gate.wait(); gpu_apply(effect, color, speed, brightness) });
+                (ram.join().unwrap_or_else(|_| Err("luồng RAM bị dừng".into())), gpu.join().unwrap_or_else(|_| Err("luồng GPU bị dừng".into())))
+            });
             match (ram, gpu) {
                 (Ok(()), Ok(())) => (),
                 (Err(ram), Ok(())) => return Err(format!("GPU đã nhận lệnh; RAM: {ram}")),
@@ -279,9 +286,16 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
             }
         }
         "everything" => {
-            let ram = ram_apply(effect, &dimmed);
-            let gpu = gpu_apply(effect, color, speed, brightness);
-            let lian = lian_apply("lian", effect, color, speed, brightness);
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+            let (ram, gpu, lian) = std::thread::scope(|scope| {
+                let gate = barrier.clone();
+                let ram = scope.spawn(move || { gate.wait(); ram_apply(effect, &dimmed, speed) });
+                let gate = barrier.clone();
+                let gpu = scope.spawn(move || { gate.wait(); gpu_apply(effect, color, speed, brightness) });
+                let gate = barrier.clone();
+                let lian = scope.spawn(move || lian_apply_synchronized("lian", effect, color, speed, brightness, &gate));
+                (ram.join().unwrap_or_else(|_| Err("luồng RAM bị dừng".into())), gpu.join().unwrap_or_else(|_| Err("luồng GPU bị dừng".into())), lian.join().unwrap_or_else(|_| Err("luồng L-Wireless bị dừng".into())))
+            });
             let mut errors = Vec::new();
             if let Err(e) = ram { errors.push(format!("RAM: {e}")); }
             if let Err(e) = gpu { errors.push(format!("GPU: {e}")); }
@@ -292,6 +306,8 @@ pub fn apply_lighting(action: &str) -> Result<String, String> {
     }
     let label = match effect {
         "off" => "Tắt", "breathing" => "Nhịp thở", "rainbow" => "Cầu vồng",
+        "cycle" => "Chuyển màu", "strobe" => "Chớp", "comet" => "Sao băng",
+        "breathing_rainbow" => "Cầu vồng thở", "comet_rainbow" => "Sao băng cầu vồng",
         "gpu_wink" => "Nhấp nháy", "gpu_flash" => "Chớp vùng",
         "gpu_random" => "Màu ngẫu nhiên", "gpu_slide" => "Trượt sáng",
         "gpu_rainbow" => "Dải cầu vồng", "gpu_marquee" => "Đèn chạy",
@@ -315,24 +331,30 @@ fn lian_apply(target: &str, effect: &str, color: &str, speed: u8, brightness: u8
     crate::lian_direct::apply(target, effect, color, speed, brightness)
 }
 
+fn lian_apply_synchronized(target: &str, effect: &str, color: &str, speed: u8, brightness: u8, ready: &std::sync::Barrier) -> Result<String, String> {
+    let _ = sc("stop", "LConnectServiceWatcher");
+    let _ = sc("stop", "LConnectService");
+    crate::lian_direct::apply_synchronized(target, effect, color, speed, brightness, ready)
+}
+
 fn lexar_ram_off() -> Result<(), String> {
-    ram_apply("off", "FF0000")
+    ram_apply("off", "FF0000", 50)
 }
 
 const ENE_HELPER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kanali-ene-helper.exe"));
 
-fn ram_apply(effect: &str, color: &str) -> Result<(), String> {
+fn ram_apply(effect: &str, color: &str, speed: u8) -> Result<(), String> {
     // The embedded 32-bit helper talks to the signed ENE SMBus driver used by
     // these DIMMs. Keep the known-good Lexar UI bridge as an automatic fallback
     // for development builds or if hardware verification ever fails.
-    match ene_ram_apply(effect, color) {
+    match ene_ram_apply(effect, color, speed) {
         Ok(()) => Ok(()),
         Err(direct) => lexar_ram_apply_confirmed(effect, color)
             .map_err(|legacy| format!("ENE trực tiếp: {direct}; Lexar fallback: {legacy}")),
     }
 }
 
-fn ene_ram_apply(effect: &str, color: &str) -> Result<(), String> {
+fn ene_ram_apply(effect: &str, color: &str, speed: u8) -> Result<(), String> {
     use std::io::Write;
     if ENE_HELPER.is_empty() { return Err("bản build không chứa ENE helper".into()); }
     let dll = std::path::Path::new(r"C:\Program Files\ENE\Aac_ENE_DRAM_RGB_AIO\x86\MsIo32_ENE.dll");
@@ -352,7 +374,7 @@ fn ene_ram_apply(effect: &str, color: &str) -> Result<(), String> {
     // same time. The helper initializes and shuts down the driver per command.
     let _ = Command::new("taskkill.exe").args(["/IM", "Gaming.exe", "/F"])
         .creation_flags(HIDDEN).output();
-    let output = Command::new(&helper).arg(effect).arg(color).arg(dll)
+    let output = Command::new(&helper).arg(effect).arg(color).arg(speed.to_string()).arg(dll)
         .creation_flags(HIDDEN).output().map_err(|e| e.to_string())?;
     if output.status.success() { Ok(()) } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_string().if_empty("ENE helper không xác nhận lệnh"))
@@ -708,8 +730,15 @@ mod rgb_tests {
     #[test]
     #[ignore = "changes both physical lighting controllers"]
     fn synchronized_command_applies_to_ram_and_gpu() {
-        super::lexar_ram_apply_confirmed("static", "00FFFF").expect("RAM sync effect failed");
-        super::gpu_apply("static", "00FFFF", 50, 100).expect("GPU sync effect failed");
+        super::apply_lighting("lighting|all|cycle|00FFFF|65|80")
+            .expect("RAM + GPU sync effect failed");
+    }
+
+    #[test]
+    #[ignore = "changes all physical lighting controllers"]
+    fn synchronized_command_applies_to_every_controller() {
+        super::apply_lighting("lighting|everything|breathing_rainbow|00FFFF|65|80")
+            .expect("full-system sync effect failed");
     }
 
     #[test]
