@@ -1181,7 +1181,7 @@ impl App {
                     }
                 });
             }
-            LightingSection::Lcd => self.lcd_page(ui),
+            LightingSection::Lcd => self.lcd_page_legacy(ui),
             LightingSection::Strimer => {
                 card(ui, |ui| {
                     title(ui, "Lian Li Strimer Wireless");
