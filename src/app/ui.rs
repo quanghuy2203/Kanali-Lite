@@ -16,7 +16,7 @@ const SIDEBAR: Color32 = Color32::from_rgb(19, 23, 30);
 const CARD: Color32 = Color32::from_rgb(24, 29, 37);
 const CARD_HOVER: Color32 = Color32::from_rgb(30, 36, 45);
 const BORDER: Color32 = Color32::from_rgb(46, 54, 65);
-const ACCENT: Color32 = Color32::from_rgb(221, 245, 76);
+const ACCENT: Color32 = Color32::from_rgb(113, 226, 218);
 const DIM: Color32 = Color32::from_rgb(154, 164, 178);
 const GOOD: Color32 = Color32::from_rgb(52, 211, 153);
 const WARN: Color32 = Color32::from_rgb(251, 191, 36);
@@ -768,7 +768,7 @@ impl App {
         // Lightweight ambient telemetry field: deterministic particles and a
         // slow scan line, drawn only while Home is visible.
         for (i, color) in [
-            Color32::from_rgb(221, 245, 76),
+            Color32::from_rgb(113, 226, 218),
             Color32::from_rgb(56, 189, 248),
             Color32::from_rgb(167, 139, 250),
         ]
@@ -1407,391 +1407,170 @@ impl App {
     }
 
     fn lcd_page(&mut self, ui: &mut egui::Ui) {
-        let navy = Color32::from_rgb(9, 27, 60);
-        let panel = Color32::from_rgb(16, 48, 91);
-        let cyan = Color32::from_rgb(25, 197, 255);
-        let selected_name = crate::lian_lcd::LCDS
-            .get(self.lcd_selected)
-            .map(|v| v.1)
-            .unwrap_or("Tất cả TL LCD");
+        let devices = &crate::lian_lcd::LCDS;
         let mut start_effect = None;
         let mut pick_media = false;
         let mut apply_display = false;
-
-        egui::Frame::none()
-            .fill(navy)
-            .stroke(Stroke::new(1.0_f32, cyan.gamma_multiply(0.55)))
-            .rounding(14.0)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space(16.0);
-                    ui.label(RichText::new("◉  L-WIRELESS SYNC").size(17.0).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(16.0);
-                        pill(
-                            ui,
-                            if self.lcd_detected == 5 { GOOD } else { WARN },
-                            &format!("{} / 5 đã kết nối", self.lcd_detected),
-                        );
-                    });
-                });
-                ui.add_space(8.0);
-                ui.separator();
-
-                ui.horizontal_top(|ui| {
-                    egui::Frame::none()
-                        .fill(Color32::from_rgb(8, 24, 53))
-                        .inner_margin(Margin::same(9.0))
-                        .show(ui, |ui| {
-                            ui.set_min_width(190.0);
-                            ui.set_max_width(190.0);
-                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                                ui.label(RichText::new("THIẾT BỊ ĐÃ GHÉP NỐI").small().color(cyan));
-                                ui.add_space(5.0);
-                                for (index, (_, name, group, position)) in
-                                    crate::lian_lcd::LCDS.iter().enumerate()
-                                {
-                                    let selected = self.lcd_selected == index;
-                                    let response = egui::Frame::none()
-                                        .fill(if selected {
-                                            panel
-                                        } else {
-                                            Color32::TRANSPARENT
-                                        })
-                                        .stroke(Stroke::new(
-                                            1.0_f32,
-                                            if selected { cyan } else { Color32::TRANSPARENT },
-                                        ))
-                                        .rounding(4.0)
-                                        .inner_margin(Margin::symmetric(8.0, 7.0))
-                                        .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
-                                                ui.label(
-                                                    RichText::new(format!("#{group}"))
-                                                        .color(if selected { cyan } else { DIM }),
-                                                );
-                                                ui.vertical(|ui| {
-                                                    ui.label(
-                                                        RichText::new(*name)
-                                                            .strong()
-                                                            .color(Color32::WHITE),
-                                                    );
-                                                    ui.label(
-                                                        RichText::new(format!(
-                                                            "LCD · vị trí {}",
-                                                            position + 1
-                                                        ))
-                                                        .small()
-                                                        .color(DIM),
-                                                    );
-                                                });
-                                            });
-                                        })
-                                        .response;
-                                    if response.interact(egui::Sense::click()).clicked() {
-                                        self.lcd_selected = index;
-                                    }
-                                    ui.add_space(3.0);
-                                }
-                                ui.separator();
-                                let all = self.lcd_selected == crate::lian_lcd::LCDS.len();
-                                if ui
-                                    .add_sized(
-                                        [ui.available_width(), 36.0],
-                                        egui::Button::new(
-                                            RichText::new("Đồng bộ cả 5 LCD").strong(),
-                                        )
-                                        .fill(if all {
-                                            cyan
-                                        } else {
-                                            panel
-                                        }),
-                                    )
-                                    .clicked()
-                                {
-                                    self.lcd_selected = crate::lian_lcd::LCDS.len();
-                                }
-                            });
-                        });
-
-                    let main_width = ui.available_width().max(610.0);
-                    ui.vertical(|ui| {
-                        ui.set_min_width(main_width);
-                        ui.set_max_width(main_width);
-                        egui::Frame::none()
-                            .fill(panel)
-                            .inner_margin(Margin::same(18.0))
-                            .show(ui, |ui| {
-                                ui.horizontal_top(|ui| {
-                                    ui.vertical(|ui| {
-                                        ui.set_width(385.0);
-                                        ui.label(
-                                            RichText::new(
-                                                "Nhấn vào màn hình để chọn nội dung hiển thị.",
-                                            )
-                                            .small()
-                                            .color(Color32::WHITE),
-                                        );
-                                        ui.add_space(18.0);
-                                        ui.horizontal(|ui| {
-                                            for fan in 0..3 {
-                                                let (rect, response) = ui.allocate_exact_size(
-                                                    vec2(118.0, 182.0),
-                                                    egui::Sense::click(),
-                                                );
-                                                let active = self.lcd_selected == fan
-                                                    || self.lcd_selected
-                                                        == crate::lian_lcd::LCDS.len();
-                                                ui.painter().rect_filled(
-                                                    rect,
-                                                    5.0,
-                                                    Color32::from_rgb(8, 24, 52),
-                                                );
-                                                ui.painter().rect_stroke(
-                                                    rect,
-                                                    5.0,
-                                                    Stroke::new(
-                                                        if active { 2.0_f32 } else { 1.0_f32 },
-                                                        if active { cyan } else { BORDER },
-                                                    ),
-                                                );
-                                                let center = rect.center() - vec2(0.0, 8.0);
-                                                ui.painter().circle_stroke(
-                                                    center,
-                                                    46.0,
-                                                    Stroke::new(3.0_f32, cyan.gamma_multiply(0.7)),
-                                                );
-                                                for blade in 0..7 {
-                                                    let a =
-                                                        blade as f32 * std::f32::consts::TAU / 7.0;
-                                                    let p = center + vec2(a.cos(), a.sin()) * 28.0;
-                                                    ui.painter().circle_filled(
-                                                        p,
-                                                        13.0,
-                                                        Color32::from_rgb(42, 63, 89),
-                                                    );
-                                                }
-                                                ui.painter().circle_filled(
-                                                    center,
-                                                    27.0,
-                                                    Color32::from_rgb(12, 19, 30),
-                                                );
-                                                ui.painter().text(
-                                                    center,
-                                                    egui::Align2::CENTER_CENTER,
-                                                    "KANALI",
-                                                    egui::FontId::proportional(11.0),
-                                                    Color32::WHITE,
-                                                );
-                                                ui.painter().text(
-                                                    rect.center_bottom() - vec2(0.0, 12.0),
-                                                    egui::Align2::CENTER_BOTTOM,
-                                                    format!("LCD {}", fan + 1),
-                                                    egui::FontId::proportional(12.0),
-                                                    if active { cyan } else { DIM },
-                                                );
-                                                if response.clicked()
-                                                    && fan < crate::lian_lcd::LCDS.len()
-                                                {
-                                                    self.lcd_selected = fan;
-                                                }
-                                            }
-                                        });
-                                    });
-
-                                    ui.vertical(|ui| {
-                                        ui.set_width(190.0);
-                                        for (icon, value) in [
-                                            ("▣", "12cm · TL LCD"),
-                                            ("◉", selected_name),
-                                            ("◫", "400 × 400 px"),
-                                            (
-                                                "↻",
-                                                &format!("Xoay {}°", self.lcd_rotation as u16 * 90),
-                                            ),
-                                        ] {
-                                            egui::Frame::none()
-                                                .fill(Color32::from_rgb(11, 34, 69))
-                                                .inner_margin(Margin::same(9.0))
-                                                .show(ui, |ui| {
-                                                    ui.horizontal(|ui| {
-                                                        ui.label(RichText::new(icon).color(cyan));
-                                                        ui.label(
-                                                            RichText::new(value)
-                                                                .small()
-                                                                .color(Color32::WHITE),
-                                                        );
-                                                    });
-                                                });
-                                            ui.add_space(2.0);
-                                        }
-                                        ui.add_space(6.0);
-                                        ui.checkbox(
-                                            &mut self.lcd_grouped,
-                                            "Ghép nội dung nhiều LCD",
-                                        );
-                                        ui.label(
-                                            RichText::new(if self.lcd_grouped {
-                                                "Cùng nội dung trên cả cụm"
-                                            } else {
-                                                "Mỗi LCD hiển thị độc lập"
-                                            })
-                                            .small()
-                                            .color(DIM),
-                                        );
-                                    });
-                                });
-                            });
-
-                        egui::Frame::none()
-                            .fill(Color32::from_rgb(8, 25, 54))
-                            .inner_margin(Margin::same(14.0))
-                            .show(ui, |ui| {
-                                ui.horizontal_top(|ui| {
-                                    ui.vertical(|ui| {
-                                        ui.set_width(245.0);
-                                        ui.label(
-                                            RichText::new("NỘI DUNG MÀN HÌNH")
-                                                .small()
-                                                .strong()
-                                                .color(cyan),
-                                        );
-                                        ui.horizontal(|ui| {
-                                            for (tab, label) in [
-                                                (0, "Cảm biến"),
-                                                (1, "Ảnh / GIF"),
-                                                (2, "Animation"),
-                                            ] {
-                                                if ui
-                                                    .selectable_label(
-                                                        self.lcd_content_tab == tab,
-                                                        RichText::new(label).small(),
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    self.lcd_content_tab = tab;
-                                                }
-                                            }
-                                        });
-                                        ui.add_space(5.0);
-                                        match self.lcd_content_tab {
-                                            0 => {
-                                                ui.label(
-                                                    RichText::new("Bố cục giám sát")
-                                                        .small()
-                                                        .color(DIM),
-                                                );
-                                                ui.horizontal_wrapped(|ui| {
-                                                    for sensor in ["CPU", "GPU", "RAM"] {
-                                                        let value = match sensor {
-                                                            "CPU" => self.state.telemetry.cpu,
-                                                            "GPU" => self.state.telemetry.gpu,
-                                                            _ => self.state.telemetry.memory,
-                                                        };
-                                                        ui.add_sized(
-                                                            [66.0, 38.0],
-                                                            egui::Button::new(format!(
-                                                                "{sensor}\n{value}%"
-                                                            ))
-                                                            .fill(panel),
-                                                        );
-                                                    }
-                                                });
-                                            }
-                                            1 => {
-                                                ui.label(
-                                                    RichText::new(
-                                                        "JPG · PNG · GIF động · thư viện riêng",
-                                                    )
-                                                    .small()
-                                                    .color(DIM),
-                                                );
-                                                if primary_button(ui, "Chọn từ thư viện media")
-                                                    .clicked()
-                                                {
-                                                    pick_media = true;
-                                                }
-                                            }
-                                            _ => {
-                                                egui::ComboBox::from_id_salt("lcd-effect-lconnect")
-                                                    .selected_text(&self.lcd_effect)
-                                                    .width(210.0)
-                                                    .show_ui(ui, |ui| {
-                                                        for name in [
-                                                            "Neon Orbit",
-                                                            "Pulse Rings",
-                                                            "Aurora",
-                                                            "Cyber Grid",
-                                                        ] {
-                                                            ui.selectable_value(
-                                                                &mut self.lcd_effect,
-                                                                name.into(),
-                                                                name,
-                                                            );
-                                                        }
-                                                    });
-                                                if primary_button(ui, "Phát animation").clicked() {
-                                                    start_effect = Some(self.lcd_effect.clone());
-                                                }
-                                            }
-                                        }
-                                        if ui.button("■ Dừng nội dung động").clicked() {
-                                            crate::lian_lcd::stop_animation();
-                                            self.lcd_note = "Đã dừng nội dung động".into();
-                                        }
-                                    });
-                                    ui.separator();
-                                    ui.vertical(|ui| {
-                                        ui.set_width(290.0);
-                                        ui.label(
-                                            RichText::new("ĐIỀU CHỈNH")
-                                                .small()
-                                                .strong()
-                                                .color(cyan),
-                                        );
-                                        ui.add(
-                                            egui::Slider::new(&mut self.lcd_speed, 1..=100)
-                                                .text("Tốc độ"),
-                                        );
-                                        ui.add(
-                                            egui::Slider::new(&mut self.lcd_brightness, 0..=100)
-                                                .text("Độ sáng"),
-                                        );
-                                        ui.horizontal(|ui| {
-                                            ui.label("Xoay");
-                                            for (value, label) in
-                                                [(0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")]
-                                            {
-                                                ui.selectable_value(
-                                                    &mut self.lcd_rotation,
-                                                    value,
-                                                    label,
-                                                );
-                                            }
-                                        });
-                                        if ui.button("Áp dụng thiết lập màn hình").clicked()
-                                        {
-                                            apply_display = true;
-                                        }
-                                    });
-                                });
-                                if self.lcd_job.is_some() {
-                                    ui.spinner();
-                                }
-                                if !self.lcd_note.is_empty() {
-                                    ui.label(RichText::new(&self.lcd_note).small().color(
-                                        if self.lcd_note.starts_with("Lỗi") {
-                                            BAD
-                                        } else {
-                                            GOOD
-                                        },
-                                    ));
-                                }
-                            });
-                    });
-                });
+        let panel = CARD_HOVER;
+        let cyan = ACCENT;
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.heading("Màn hình quạt");
+                pill(
+                    ui,
+                    if self.lcd_detected == 5 { GOOD } else { WARN },
+                    &format!("{} / {} kết nối", self.lcd_detected, devices.len()),
+                );
             });
-
+            ui.separator();
+            for (index, device) in devices.iter().enumerate() {
+                if index > 0 && devices[index - 1].2 == device.2 {
+                    continue;
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("Cụm {}", device.2)).strong());
+                    for (n, entry) in devices
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, other)| other.2 == device.2)
+                    {
+                        let label = entry
+                            .1
+                            .rsplit('·')
+                            .next()
+                            .unwrap_or(entry.1)
+                            .trim()
+                            .replace("Fan", "Quạt");
+                        if ui
+                            .selectable_label(!self.lcd_grouped && self.lcd_selected == n, label)
+                            .on_hover_text(entry.1)
+                            .clicked()
+                        {
+                            self.lcd_selected = n;
+                            self.lcd_grouped = false;
+                        }
+                    }
+                });
+            }
+            if self.lcd_selected >= devices.len() {
+                self.lcd_selected = 0;
+                self.lcd_grouped = true;
+            }
+            ui.checkbox(&mut self.lcd_grouped, "Áp dụng cho tất cả màn hình");
+        });
+        let name = if self.lcd_grouped {
+            "Tất cả màn hình"
+        } else {
+            devices[self.lcd_selected].1
+        };
+        let mut content = |ui: &mut egui::Ui| {
+            card(ui, |ui| {
+                title(ui, name);
+                ui.label(RichText::new("TL LCD Wireless   ·   400 × 400 px").color(DIM));
+                ui.separator();
+                ui.label(
+                    RichText::new("NỘI DUNG MÀN HÌNH")
+                        .small()
+                        .strong()
+                        .color(cyan),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for (tab, label) in [(0, "Cảm biến"), (1, "Ảnh / GIF"), (2, "Hiệu ứng")]
+                    {
+                        if ui
+                            .selectable_label(self.lcd_content_tab == tab, RichText::new(label))
+                            .clicked()
+                        {
+                            self.lcd_content_tab = tab;
+                        }
+                    }
+                });
+                ui.add_space(5.0);
+                match self.lcd_content_tab {
+                    0 => {
+                        ui.label(RichText::new("Bố cục giám sát").small().color(DIM));
+                        ui.horizontal_wrapped(|ui| {
+                            for sensor in ["CPU", "GPU", "RAM"] {
+                                let value = match sensor {
+                                    "CPU" => self.state.telemetry.cpu,
+                                    "GPU" => self.state.telemetry.gpu,
+                                    _ => self.state.telemetry.memory,
+                                };
+                                ui.add_sized(
+                                    [66.0, 38.0],
+                                    egui::Button::new(format!("{sensor}\n{value}%")).fill(panel),
+                                );
+                            }
+                        });
+                    }
+                    1 => {
+                        ui.label(
+                            RichText::new("JPG, PNG, BMP, WebP hoặc GIF động")
+                                .small()
+                                .color(DIM),
+                        );
+                        if primary_button(ui, "Chọn ảnh hoặc GIF từ máy").clicked() {
+                            pick_media = true;
+                        }
+                    }
+                    _ => {
+                        egui::ComboBox::from_id_salt("lcd-effect-lconnect")
+                            .selected_text(&self.lcd_effect)
+                            .width(210.0)
+                            .show_ui(ui, |ui| {
+                                for name in ["Neon Orbit", "Pulse Rings", "Aurora", "Cyber Grid"] {
+                                    ui.selectable_value(&mut self.lcd_effect, name.into(), name);
+                                }
+                            });
+                        if primary_button(ui, "Phát hiệu ứng").clicked() {
+                            start_effect = Some(self.lcd_effect.clone());
+                        }
+                    }
+                }
+                if ui.button("■ Dừng nội dung động").clicked() {
+                    crate::lian_lcd::stop_animation();
+                    self.lcd_note = "Đã dừng nội dung động".into();
+                }
+            });
+        };
+        let mut settings = |ui: &mut egui::Ui| {
+            card(ui, |ui| {
+                ui.label(RichText::new("ĐIỀU CHỈNH").small().strong().color(cyan));
+                ui.add(egui::Slider::new(&mut self.lcd_speed, 1..=100).text("Tốc độ"));
+                ui.add(egui::Slider::new(&mut self.lcd_brightness, 0..=100).text("Độ sáng"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Xoay");
+                    for (value, label) in [(0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")] {
+                        ui.selectable_value(&mut self.lcd_rotation, value, label);
+                    }
+                });
+                if ui.button("Áp dụng thiết lập màn hình").clicked() {
+                    apply_display = true;
+                }
+            });
+        };
+        if ui.available_width() >= 700.0 {
+            ui.columns(2, |cols| {
+                content(&mut cols[0]);
+                settings(&mut cols[1]);
+            });
+        } else {
+            content(ui);
+            settings(ui);
+        }
+        if self.lcd_job.is_some() {
+            ui.spinner();
+        }
+        if !self.lcd_note.is_empty() {
+            ui.colored_label(
+                if self.lcd_note.starts_with("Lỗi") {
+                    BAD
+                } else {
+                    GOOD
+                },
+                &self.lcd_note,
+            );
+        }
         let target = if self.lcd_grouped {
             None
         } else {
@@ -2410,7 +2189,7 @@ impl eframe::App for App {
                 for page in [Page::Lighting, Page::Home, Page::Panorama, Page::Settings] {
                     let active = self.page == page;
                     let label = RichText::new(page.title()).strong().color(if active {
-                        Color32::BLACK
+                        ACCENT
                     } else {
                         DIM
                     });
@@ -2418,7 +2197,11 @@ impl eframe::App for App {
                         .add_sized(
                             [ui.available_width(), 42.0],
                             egui::Button::new(label)
-                                .fill(if active { ACCENT } else { Color32::TRANSPARENT })
+                                .fill(if active {
+                                    Color32::from_rgb(28, 54, 57)
+                                } else {
+                                    Color32::TRANSPARENT
+                                })
                                 .stroke(if active {
                                     Stroke::NONE
                                 } else {
